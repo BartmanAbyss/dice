@@ -43,6 +43,20 @@ static CHIP_DESC(PROM_BUS) = {
 // B78 IC18, only the second half is used: C4, R16
 static Mono74123Desc b78_ic18_desc(K_OHM(47), U_FARAD(1.5), K_OHM(47), U_FARAD(1.5));
 
+// B77 IC26, the timer. One count takes 0.9 to 1.2 seconds, depending on VR1
+static Astable555Desc b77_ic26_desc(K_OHM(5.0 + 3.3), K_OHM(12), U_FARAD(47)); // VR1 + R5, R4, C5
+static PotentimeterAstable555Desc b77_vr1_desc("playtime", "Play Time", K_OHM(5.0 + 3.3), K_OHM(3.3), K_OHM(10.0 + 3.3), b77_ic26_desc);
+
+static Mono74123Desc b77_ic38_desc(K_OHM(47), U_FARAD(470), K_OHM(47), U_FARAD(0.1)); // R9, C19, R8, C15
+static Mono74123Desc b77_ic49_desc(K_OHM(47), U_FARAD(100), K_OHM(47), U_FARAD(22)); // R13, C24, R12, C21
+
+static CapacitorDesc b77_power_desc(N_FARAD(10)); // not on the board: the supply voltage rises after power on, about 1 us
+static CapacitorDesc b77_c14_desc(U_FARAD(47), 560 + 100); // charged through RA1 + RA2
+static CapacitorDesc b77_c25_desc(P_FARAD(1000), 220); // R15
+static CapacitorDesc b77_c27_desc(P_FARAD(1000), 220); // R14
+
+static DipswitchDesc b77_sw1_desc("plays", "Plays per coin", 0, "1 Coin 1 Play", "1 Coin 2 Plays");
+
 // from https://github.com/mamedev/mame/blob/master/src/mame/sega/monacogp.cpp
 static RomDesc ic59_desc("monacogp", "pra125.ic59", 0x7a66ed4c);
 static RomDesc ic65_desc("monacogp", "pra126.ic65", 0x5d7a8f12);
@@ -73,6 +87,10 @@ static VIDEO_DESC( monacogp )
 VIDEO_DESC_END
 
 static INPUT_DESC( monacogp )
+	INPUT_INFO(COIN_INPUT, {{ 1 }}, "Insert Coin")
+	INPUT_INFO(COIN_INPUT, {{ 2 }}, "Test (Free Game)")
+	INPUT_INFO(START_INPUT, {{ 1 }}, "Second Play (1 Coin 2 Plays)")
+	INPUT_INFO(BUTTONS1_INPUT, {{ 1 }}, "Accelerate")
 INPUT_DESC_END
 
 
@@ -220,15 +238,18 @@ INPUT_DESC_END
     Signals
 **************************************************************************/
 // A
-#define _COININ       GND // TODO
-#define _COININn      VCC // TODO
-#define _EX_SIGNALn   VCC // TODO
-#define _GAME         GND // TODO
-#define _GAMEn        VCC // TODO
-#define _EXTEND       GND // TODO
-#define _EXTENDn      VCC // TODO
-#define _INI_RESETn   VCC // TODO
-#define _EX_SIGNAL_CPn VCC // TODO
+#define _COININ         "COININ"
+#define _COININn        "/COININ"
+#define _COIN_TESTn     "/COIN_TEST"
+#define _EX_SIGNALn     "/EX_SIGNAL"
+#define _EX_SIGNAL_CPn  "/EX_SIGNAL_CP"
+#define _GAME           "GAME"
+#define _GAMEn          "/GAME"
+#define _EXTEND         "EXTEND"
+#define _EXTENDn        "/EXTEND"
+#define _INI_RESETn     "/INI_RESET"
+#define _CAR_CONT_CL    "CAR_CONT_CL"
+#define _8000           "8000"
 
 // B
 #define _EX_GAMEOVERn "EX_GAMEOVERn"
@@ -348,6 +369,7 @@ INPUT_DESC_END
 
 // F
 #define _ACCE_D       GND // TODO
+#define _ACCE_ST      "GAS",1_NC // TODO: just the pedal for now
 #define _EXPLO_SEL_D  GND // TODO
 
 // G
@@ -448,7 +470,7 @@ static CIRCUIT_LAYOUT(board77)
 	CHIP(ic23, 7432)
 	CHIP(ic24, 74193)
 	CHIP(ic25, 74193)
-	//CHIP(ic26, 555)
+	CHIP(ic26, 555_Astable, &b77_ic26_desc)
 	CHIP(ic27, 74279)
 	CHIP(ic28, 7410)
 	CHIP(ic29, 7417)
@@ -461,7 +483,7 @@ static CIRCUIT_LAYOUT(board77)
 	CHIP(ic35, 74193)
 	CHIP(ic36, 74193)
 	CHIP(ic37, 7474)
-	CHIP(ic38, 74123)
+	CHIP(ic38, 74123, &b77_ic38_desc)
 	CHIP(ic39, 74393)
 
 	CHIP(ic40, 74393)
@@ -473,9 +495,9 @@ static CIRCUIT_LAYOUT(board77)
 	CHIP(ic46, 7404)
 	CHIP(ic47, 7425)
 	CHIP(ic48, 7400)
-	CHIP(ic49, 74123)
+	CHIP(ic49, 74123, &b77_ic49_desc)
 
-	CHIP(ic50, 7404)
+	CHIP(ic50, 7474)
 	CHIP(ic51, 74279)
 	CHIP(ic52, 74393)
 	CHIP(ic53, 7485)
@@ -559,6 +581,181 @@ static CIRCUIT_LAYOUT(board77)
     CHIP(ic91, 7641, &ic91_desc) // car
     CHIP(ic98, 7641, &ic98_desc) // car(2)spinout
     CHIP(ic111, 7641, &ic111_desc) //car(2)(main
+
+	// Page 31: A - Start, Timer Control
+	//////////////////////////////////////////////////////////////////////////
+
+	CHIP("COIN", COIN_INPUT)
+	CHIP("START", START_INPUT)
+	CHIP("GAS", BUTTONS1_INPUT)
+	CHIP("SW1", DIPSWITCH, &b77_sw1_desc)
+	CHIP("VR1", POT_555_ASTABLE, &b77_vr1_desc)
+	POTENTIOMETER_CONNECTION("VR1", ic26)
+	CHIP("POWER", CAPACITOR, &b77_power_desc)
+	CHIP("C14", CAPACITOR, &b77_c14_desc)
+	CHIP("C25", CAPACITOR, &b77_c25_desc)
+	CHIP("C27", CAPACITOR, &b77_c27_desc)
+
+	NET(_COININ       , B77 ic37,5)
+	NET(_COININn      , B77 ic37,6)
+	NET(_COIN_TESTn   , B77 ic73,4)
+	NET(_EX_SIGNALn   , B77 ic49,4)
+	NET(_EX_SIGNAL_CPn, B77 ic55,3)
+	NET(_GAME         , B77 ic37,9)
+	NET(_GAMEn        , B77 ic37,8)
+	NET(_EXTEND       , B77 ic50,9)
+	NET(_EXTENDn      , B77 ic50,8)
+	NET(_INI_RESETn   , B77 ic38,4)
+	NET(_CAR_CONT_CL  , B77 ic55,8)
+	NET(_8000         , B77 ic79,6)
+
+	// Coin, test and credit switches, each has two contacts and a latch against bouncing
+	CONNECTION("COIN",1_NO, ic32,5)
+	CONNECTION("COIN",1_NC, ic32,6)
+	CONNECTION("COIN",2_NO, ic32,1)
+	CONNECTION("COIN",2_NC, ic32,2)
+	CONNECTION("COIN",2_NC, ic32,3)
+	CONNECTION("START",1_NO, ic32,10)
+	CONNECTION("START",1_NC, ic32,12)
+	CONNECTION(ic72,10, ic32,11)
+
+	// SW1, 1 coin 1 play / 1 coin 2 plays
+	CONNECTION(VCC, "SW1",1)
+	CONNECTION(ic32,9, "SW1",2)
+
+	// IC125
+	CONNECTION("SW1",3, ic125,3)
+	CONNECTION(ic32,4, ic125,4)
+	CONNECTION(ic32,7, ic125,5)
+
+	// IC33, there is a second play left
+	CONNECTION(GND, ic33,12)
+	CONNECTION("SW1",3, ic33,11)
+	CONNECTION(ic32,7, ic33,10)
+	CONNECTION(ic38,4, ic33,13)
+
+	// IC72
+	CONNECTION(ic33,8, ic72,9)
+	CONNECTION(ic37,5, ic72,8)
+
+	// IC12, credit lamp (A6)
+	CONNECTION(_VS16, ic12,10)
+	CONNECTION(ic72,10, ic12,9)
+
+	// IC44, coin meter
+	CONNECTION(ic32,7, ic44,5)
+
+	// IC38, reset at power on (pins 1-4, 13, also after tilting the cabinet) and high score
+	CONNECTION(VCC, "POWER",1)
+	CONNECTION(VCC, "C14",1)
+	CONNECTION("C14",2, ic38,1)
+	CONNECTION("POWER",2, ic38,2) // VCC, rises while C14 still holds pin 1 low
+	CONNECTION(VCC, ic38,3)
+	CONNECTION(ic74,8, ic38,9)
+	CONNECTION(ic50,9, ic38,10)
+	CONNECTION(VCC, ic38,11)
+
+	// IC37, a coin was inserted / a game is running
+	CONNECTION(VCC, ic37,2)
+	CONNECTION(VCC, ic37,4)
+	CONNECTION(ic125,6, ic37,3)
+	CONNECTION(ic74,8, ic37,1)
+	CONNECTION(ic37,5, ic37,12)
+	CONNECTION(_ACCE_ST, ic37,11)
+	CONNECTION(VCC, ic37,10)
+	CONNECTION(ic74,8, ic37,13)
+
+	// IC74, end of the game
+	CONNECTION(ic38,13, ic74,9)
+	CONNECTION(ic61,13, ic74,10)
+	CONNECTION(_GAME_OVER, ic74,11)
+
+	// IC26, timer clock
+	CONNECTION(ic37,9, ic26,4)
+
+	// IC22
+	CONNECTION(ic26,3, ic22,4)
+	CONNECTION(ic20,13, ic22,5)
+	CONNECTION(ic125,6, ic22,12)
+	CONNECTION(ic74,8, ic22,13)
+
+	// IC21, IC20, timer, starts at 90. Outputs go to the display (J)
+	CONNECTION(GND, ic21,15)
+	CONNECTION(GND, ic21,1)
+	CONNECTION(GND, ic21,10)
+	CONNECTION(GND, ic21,9)
+	CONNECTION(VCC, ic21,5)
+	CONNECTION(ic22,6, ic21,4)
+	CONNECTION(ic125,6, ic21,11)
+	CONNECTION(ic38,13, ic21,14)
+
+	CONNECTION(VCC, ic20,15)
+	CONNECTION(GND, ic20,1)
+	CONNECTION(GND, ic20,10)
+	CONNECTION(VCC, ic20,9)
+	CONNECTION(VCC, ic20,5)
+	CONNECTION(ic21,13, ic20,4)
+	CONNECTION(ic125,6, ic20,11)
+	CONNECTION(ic38,13, ic20,14)
+
+	// IC50, 2000 points reached / extended play
+	CONNECTION(VCC, ic50,2)
+	CONNECTION(VCC, ic50,4)
+	CONNECTION(ic55,3, ic50,3)
+	CONNECTION(ic22,11, ic50,1)
+	CONNECTION(VCC, ic50,12)
+	CONNECTION(VCC, ic50,11)
+	CONNECTION(ic55,6, ic50,10)
+	CONNECTION(ic22,11, ic50,13)
+
+	// IC61
+	CONNECTION(ic20,13, ic61,11)
+	CONNECTION(ic50,5, ic61,12)
+	CONNECTION(ic55,6, ic61,5)
+	CONNECTION("C27",2, ic61,6)
+
+	// IC44, short pulse at the start of the extended play
+	CONNECTION(ic55,6, ic44,9)
+	CONNECTION(ic44,8, "C27",1)
+
+	// IC55
+	CONNECTION(ic50,6, ic55,4)
+	CONNECTION(ic20,13, ic55,5)
+	CONNECTION(ic61,4, ic55,10)
+	CONNECTION(ic73,2, ic55,9)
+	CONNECTION(ic79,3, ic55,12)
+	CONNECTION(ic37,8, ic55,13)
+	CONNECTION(ic55,11, ic55,2)
+	CONNECTION("C25",2, ic55,1)
+
+	// IC73
+	CONNECTION(ic125,6, ic73,1)
+	CONNECTION(ic73,2, ic73,3)
+	CONNECTION(ic79,3, ic73,13)
+	CONNECTION(ic73,12, "C25",1)
+
+	// IC79, thousands of points
+	CONNECTION(_S_100_D, ic79,1)
+	CONNECTION(ic73,2, ic79,2)
+
+	// IC49, signal for the extended play
+	CONNECTION(ic55,3, ic49,1)
+	CONNECTION(VCC, ic49,2)
+	CONNECTION(VCC, ic49,3)
+
+	// IC85
+	CONNECTION(_V2, ic85,13)
+	CONNECTION(_VS16, ic85,1)
+	CONNECTION(ic49,13, ic85,2)
+
+	// Drivers for the other boards
+	CONNECTION(ic85,12, ic29,13) // EX.CP (S)
+	CONNECTION(ic38,13, ic31,1)  // MUTE (S)
+	CONNECTION(ic125,6, ic31,3)  // /COIN & TEST (I)
+	CONNECTION(ic37,9, ic31,5)   // GAME (I)
+	CONNECTION(ic37,8, ic31,9)   // /GAME (S)
+	CONNECTION(ic37,6, ic31,11)  // /COIN IN (S)
+	CONNECTION(ic38,12, ic31,13) // /HI SCORE (S)
 
 	// Page 34: H - Other Car Output & Control
 	//////////////////////////////////////////////////////////////////////////

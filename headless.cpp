@@ -31,6 +31,17 @@ bool HeadlessOptions::parse(int argc, char** argv, int& i) {
 			probes.push_back({ .name = name, .chip = name.substr(0, comma), .pin = (uint8_t)atoi(name.c_str() + comma + 1) });
 		return true;
 	}
+	if(auto v = value("-key")) {
+		Key key = {};
+		int length = 0;
+		if(sscanf(v, "%lf-%lf:%n", &key.from_ms, &key.to_ms, &length) == 2 && length > 0)
+			key.scancode = SDL_GetScancodeFromName(v + length);
+		if(key.scancode == SDL_SCANCODE_UNKNOWN)
+			log_print("ERROR: can't understand -key {}, expected e.g. 7000-7200:5 or \"9000-9500:Left Ctrl\"", v);
+		else
+			keys.push_back(key);
+		return true;
+	}
 	return false;
 }
 
@@ -100,7 +111,18 @@ int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video,
 	for(double t = 0; t < options.run_ms; t += step_ms) {
 		const double ms = std::min(step_ms, options.run_ms - t);
 		video.activate();
-		circuit.run(int64_t(ms * 1e-3 / Circuit::timescale));
+		// stop wherever a key changes
+		for(double now = t; now < t + ms;) {
+			double next = t + ms;
+			circuit.input.held_keys.clear();
+			for(const auto& key : options.keys) {
+				if(key.from_ms <= now && now < key.to_ms) circuit.input.held_keys.push_back(key.scancode);
+				for(double change : { key.from_ms, key.to_ms })
+					if(change > now) next = std::min(next, change);
+			}
+			circuit.run(int64_t((next - now) * 1e-3 / Circuit::timescale));
+			now = next;
+		}
 		video.deactivate();
 
 		if(intermediate) {

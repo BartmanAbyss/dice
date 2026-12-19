@@ -122,6 +122,7 @@ private:
     std::vector<SDL_Joystick*> joysticks;
 public:
     bool keyboard_captured = false; // the user is typing into the UI
+    std::vector<unsigned> held_keys; // scancodes of keys held down by a headless run
 
     Input();
     ~Input();

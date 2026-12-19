@@ -915,6 +915,9 @@ bool Input::getKeyboardState(unsigned scancode)
 {
     if(keyboard_captured) return false;
 
+    for(auto key : held_keys)
+        if(key == scancode) return true;
+
     // TODO scancode
     int numkeys;
     auto keys = SDL_GetKeyboardState(&numkeys);

@@ -27,24 +27,33 @@ GameConfig::GameConfig(const CircuitDesc* desc, const char* name)
 	std::filesystem::create_directories(config_path);
 	filename = (config_path / (std::string(name) + "settings.cfg")).string();
 
-    bool has_config = false;
+    bool has_config = addSettings(desc);
+    for(const SubcircuitDesc& d : desc->get_sub_circuits())
+        has_config |= addSettings(d.desc());
 
-    // Find all DIP switches in circuit desc, append to game configuration
+    if(has_config) load();
+}
+
+// Find all DIP switches and potentiometers in a circuit desc, append to game configuration
+bool GameConfig::addSettings(const CircuitDesc* desc)
+{
+    bool found = false;
+
     for(const ChipInstance& instance : desc->get_chips())
     {
         if(isDipswitch(instance.chip))
         {
             DipswitchBase* d = (DipswitchBase*)instance.custom_data;
             append(d->state, d->name);
-            has_config = true;
+            found = true;
         }
         else if(isPotentiometer(instance.chip))
         {
             PotentiometerBase* d = (PotentiometerBase*)instance.custom_data;
             append(d->current_val, d->name);
-            has_config = true;
+            found = true;
         }
     }
 
-    if(has_config) load();
+    return found;
 }

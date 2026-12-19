@@ -28,6 +28,9 @@ struct GameConfig : configuration
 
     static bool isDipswitch(const ChipDesc* chip);
     static bool isPotentiometer(const ChipDesc* chip);
+
+private:
+    bool addSettings(const CircuitDesc* desc);
 };
 
 #endif
