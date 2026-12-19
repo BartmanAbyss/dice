@@ -20,7 +20,7 @@ $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere
 ```
 
 - Output goes to `build\dice.x64_{Debug,Release}\`. The many warnings from `phoenix/nall` are expected.
-- The first argument is a game's `command_line` name from `game_list.h`. `-debug` enables the debugger, which **starts paused** (press Run or Step). The game-selection and settings dialogs have not been ported to ImGui, so always pass a game name.
+- The first argument is a game's `command_line` name from `game_list.h`. `-debug` enables the debugger, which **starts paused** (press Run or Step). F9 hides and shows its windows. The game-selection and settings dialogs have not been ported to ImGui, so always pass a game name.
 - The Win32/x86 configurations are not set up, and the `Makefile` is the stale upstream one (C++11, SDL 1, no monacogp). Don't use either.
 - There are no tests or linter. Verify a change by building, running a game headless (see below), and checking the log for `WARNING:`/`ERROR:` lines. `log_print` (`log.h`, `std::format` syntax) writes to the debugger's Console window and to `OutputDebugString`, not stdout.
 - ROMs are zips in `roms/`, looked up next to the exe and then in `../../roms/`. ROMs match by CRC first, then by name. A missing ROM **silently** reads as `0xff`, because the error popups are commented out.

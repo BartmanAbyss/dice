@@ -902,7 +902,12 @@ if(headless.enabled()) {
 		// Submit dockspace
 		ImGui::DockSpaceOverViewport(dockspace_id, viewport, ImGuiDockNodeFlags_PassthruCentralNode);
 
-		if(enable_debugger) {
+		// hides all debugger windows to see the screen, doesn't pause or resume
+		static bool show_debugger = true;
+		if(ImGui::IsKeyPressed(ImGuiKey_F9, false))
+			show_debugger = !show_debugger;
+
+		if(enable_debugger && show_debugger) {
 			for(auto& f : run_queue)
 				f();
 			run_queue.clear();
@@ -938,6 +943,9 @@ if(headless.enabled()) {
 			if(ImGui::Button("<< Reset")) {
 				start_game(0);
 			}
+			ImGui::SameLine();
+			if(ImGui::Button("Hide (F9)"))
+				show_debugger = false;
 			ImGui::SameLine();
 			ImGui::TextUnformatted("View:");
 			ImGui::SameLine();
@@ -1002,8 +1010,12 @@ if(headless.enabled()) {
 
 				// Visible time range in cell
 				//t_start = scroll_x / time_scale;
-				if(t_start == t_end)
-					t_end = (scroll_x + table->InnerClipRect.Max.x - ImGui::TableGetCellBgRect(table, 0).GetWidth()) / time_scale;
+				// the width also changes without scrolling, e.g. when the window is docked or resized after the first frame
+				static float last_view_width = 0.0f;
+				float view_width = std::max(0.0f, table->InnerClipRect.GetWidth() - ImGui::TableGetCellBgRect(table, 0).GetWidth());
+				if(t_start == t_end || view_width != last_view_width)
+					t_end = (scroll_x + view_width) / time_scale;
+				last_view_width = view_width;
 
 				auto draw_traces = [&](const auto& dt) {
 					for(size_t c = 0; c < dt->events.size(); c++) {
