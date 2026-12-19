@@ -20,6 +20,7 @@ using phoenix::Viewport;
 #define R_MASK (1 << 0)
 #define G_MASK (1 << 1)
 #define B_MASK (1 << 2)
+#define HALF_MASK (1 << 3) // half intensity
 
 #define HBLANK_MASK (1 << 8)
 #define VBLANK_MASK (1 << 9)
@@ -234,11 +235,14 @@ void Video::draw(Chip* chip) {
 	if((chip->inputs & VIDEO_MASK) || desc->scan_mode == INTERLACED) // Falling edge
 	{
 		float* c = &color[(chip->inputs & VIDEO_MASK) * 3];
+		float rgb[3];
 
 		if(desc->monitor_type == RGB) {
-			static float white[]{ 1.f, 1.f, 1.f };
-			c = white;
-			glColorMask(chip->inputs & R_MASK, chip->inputs & G_MASK, chip->inputs & B_MASK, GL_FALSE);
+			const float level = (chip->inputs & HALF_MASK) ? 0.5f : 1.f;
+			rgb[0] = (chip->inputs & R_MASK) ? level : 0.f;
+			rgb[1] = (chip->inputs & G_MASK) ? level : 0.f;
+			rgb[2] = (chip->inputs & B_MASK) ? level : 0.f;
+			c = rgb;
 		}
 
 		glBegin(GL_QUADS);

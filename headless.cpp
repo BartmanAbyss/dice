@@ -1,0 +1,130 @@
+#include <nall/platform.hpp> // must come before windows.h
+
+#include "headless.h"
+#include "log.h"
+
+#include <SDL3/SDL.h>
+#include "GL/glew.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+bool HeadlessOptions::parse(int argc, char** argv, int& i) {
+	auto value = [&](const char* option) -> const char* {
+		if(strcmp(argv[i], option) != 0 || i + 1 >= argc) return nullptr;
+		return argv[++i];
+	};
+
+	if(auto v = value("-headless")) { run_ms = atof(v); return true; }
+	if(auto v = value("-screenshot")) { screenshot = v; return true; }
+	if(auto v = value("-interval")) { interval_ms = atof(v); return true; }
+	if(auto v = value("-vcd")) { vcd = v; return true; }
+	if(auto v = value("-log")) { log = v; return true; }
+	if(auto v = value("-probe")) {
+		std::string name = v;
+		auto comma = name.rfind(',');
+		if(comma == std::string::npos)
+			probes.push_back({ .name = name, .chip = name, .pin = 0 }); // net
+		else
+			probes.push_back({ .name = name, .chip = name.substr(0, comma), .pin = (uint8_t)atoi(name.c_str() + comma + 1) });
+		return true;
+	}
+	return false;
+}
+
+static bool write_screenshot(const std::string& filename, uint32_t texture, int width, int height) {
+	std::vector<uint32_t> pixels(width * height);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+	glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+
+	// OpenGL is bottom-up
+	for(int y = 0; y < height / 2; y++)
+		std::swap_ranges(pixels.begin() + y * width, pixels.begin() + (y + 1) * width, pixels.begin() + (height - 1 - y) * width);
+
+	auto surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBX32, pixels.data(), width * 4);
+	bool ok = surface && SDL_SaveBMP(surface, filename.c_str());
+	SDL_DestroySurface(surface);
+	return ok;
+}
+
+static bool write_vcd(const std::string& filename, const Circuit& circuit) {
+	struct Signal { const std::vector<DebugEvent>* events; std::string id; };
+	struct Change { uint64_t time; uint32_t signal; uint32_t value; };
+	std::vector<Signal> signals;
+	std::vector<Change> changes;
+
+	FILE* file = fopen(filename.c_str(), "w");
+	if(!file) return false;
+
+	fprintf(file, "$version dice $end\n$timescale 1ps $end\n$scope module dice $end\n");
+	for(const auto& trace : circuit.debug_traces) {
+		// for buses, events[0] is the combined value and events[1..] are the bits, MSB first
+		const size_t bits = trace->events.size() > 1 ? trace->events.size() - 1 : 1;
+		for(size_t b = 0; b < bits; b++) {
+			std::string id;
+			for(size_t n = signals.size() + 1; n; n /= 94) id += char('!' + n % 94);
+			std::string name = trace->name;
+			std::replace(name.begin(), name.end(), ' ', '_');
+			if(bits > 1) name += std::format("[{}]", bits - 1 - b);
+			fprintf(file, "$var wire 1 %s %s $end\n", id.c_str(), name.c_str());
+
+			const auto& events = trace->events[bits > 1 ? b + 1 : 0].events;
+			for(const auto& e : events) changes.push_back({ e.time, (uint32_t)signals.size(), e.value });
+			signals.push_back({ &events, id });
+		}
+	}
+	fprintf(file, "$upscope $end\n$enddefinitions $end\n$dumpvars\n");
+	// A signal's first event is its first change, so it had the opposite value before
+	for(const auto& s : signals)
+		fprintf(file, "%c%s\n", s.events->empty() ? 'x' : s.events->front().value ? '0' : '1', s.id.c_str());
+	fprintf(file, "$end\n");
+
+	std::stable_sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) { return a.time < b.time; });
+	uint64_t time = ~0ull;
+	for(const auto& c : changes) {
+		if(c.time != time) fprintf(file, "#%llu\n", (unsigned long long)(time = c.time));
+		fprintf(file, "%u%s\n", c.value, signals[c.signal].id.c_str());
+	}
+	fclose(file);
+	return true;
+}
+
+int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video, int width, int height) {
+	int result = 0;
+
+	const bool intermediate = options.interval_ms > 0 && !options.screenshot.empty();
+	const double step_ms = intermediate ? options.interval_ms : options.run_ms;
+	for(double t = 0; t < options.run_ms; t += step_ms) {
+		const double ms = std::min(step_ms, options.run_ms - t);
+		video.activate();
+		circuit.run(int64_t(ms * 1e-3 / Circuit::timescale));
+		video.deactivate();
+
+		if(intermediate) {
+			auto dot = options.screenshot.rfind('.');
+			auto filename = std::format("{}_{:06}.bmp", options.screenshot.substr(0, dot), int(t + ms));
+			if(!write_screenshot(filename, video.get_output(), width, height)) result = 1;
+		}
+	}
+	log_print("Headless: ran {} ms, {} frames", options.run_ms, video.frame_count);
+
+	if(!options.screenshot.empty() && !write_screenshot(options.screenshot, video.get_output(), width, height)) {
+		log_print("ERROR: can't write {}", options.screenshot);
+		result = 1;
+	}
+	if(!options.vcd.empty() && !write_vcd(options.vcd, circuit)) {
+		log_print("ERROR: can't write {}", options.vcd);
+		result = 1;
+	}
+	if(!options.log.empty()) {
+		FILE* file = fopen(options.log.c_str(), "w");
+		if(!file) return 1;
+		std::lock_guard<std::mutex> lock(log_mutex);
+		for(const auto& line : log_lines) fprintf(file, "%s\n", line.c_str());
+		fclose(file);
+	}
+	return result;
+}

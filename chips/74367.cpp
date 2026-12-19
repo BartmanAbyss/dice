@@ -21,30 +21,30 @@ Texas Instruments: https://www.ti.com/lit/ds/symlink/sn74ls368a.pdf
 National Semi: https://www.onsemi.com/download/data-sheet/pdf/mc74hc393a-d.pdf
 */
 
-// Z output not implemented
+// High impedance is not supported, disabled outputs read as 1 (like a floating TTL input)
 
 static CHIP_LOGIC(74367A) {
-	pin[3] = pin[2];
+	pin[3] = pin[1] ? 1 : pin[2];
 }
 
 static CHIP_LOGIC(74367B) {
-	pin[5] = pin[4];
+	pin[5] = pin[1] ? 1 : pin[4];
 }
 
 static CHIP_LOGIC(74367C) {
-	pin[7] = pin[6];
+	pin[7] = pin[1] ? 1 : pin[6];
 }
 
 static CHIP_LOGIC(74367D) {
-	pin[9] = pin[10];
+	pin[9] = pin[1] ? 1 : pin[10];
 }
 
 static CHIP_LOGIC(74367E) {
-	pin[11] = pin[12];
+	pin[11] = pin[15] ? 1 : pin[12];
 }
 
 static CHIP_LOGIC(74367F) {
-	pin[13] = pin[14];
+	pin[13] = pin[15] ? 1 : pin[14];
 }
 
 CHIP_DESC( 74367 ) =

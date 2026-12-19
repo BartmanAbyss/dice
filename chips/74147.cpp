@@ -37,41 +37,32 @@
  H = high logic level, L = low logic level, X = irrelevant
 */
 
-#define _1 pin[11]
-#define _2 pin[12]
-#define _3 pin[13]
-#define _4 pin[1]
-#define _5 pin[2]
-#define _6 pin[3]
-#define _7 pin[4]
-#define _8 pin[5]
-#define _9 pin[10]
+// pins of inputs 1-9
+static const int IN_PINS[] = { 11, 12, 13, 1, 2, 3, 4, 5, 10 };
 
-#define _EQ0 (_1 && _2 && _3 && _4 && _5 && _6 && _7 && _8 && _9)
-#define _EQ1 (                                               !_9)
-#define _EQ2 (                                         !_8 && _9)
-#define _EQ3 (                                    !_7 && 8 && _9)
-#define _EQ4 (                              !_6 && _7 && 8 && _9)
-#define _EQ5 (                        !_5 && _6 && _7 && 8 && _9)
-#define _EQ6 (                  !_4 && _5 && _6 && _7 && 8 && _9)
-#define _EQ7 (            !_3 && _4 && _5 && _6 && _7 && 8 && _9)
-#define _EQ8 (      !_2 && _3 && _4 && _5 && _6 && _7 && 8 && _9)
-#define _EQ9 (!_1 && _2 && _3 && _4 && _5 && _6 && _7 && 8 && _9)
+// highest active (low) input wins, 0 if none is active
+static int encode(const int* pin) {
+	for(int i = 9; i >= 1; i--)
+		if(!pin[IN_PINS[i - 1]])
+			return i;
+	return 0;
+}
 
+// outputs are active low
 static CHIP_LOGIC(74147A) {
-	pin[9] = _EQ0 || _EQ2 || _EQ4 || _EQ6 || _EQ7 || _EQ8;
+	pin[9] = (~encode(pin) >> 0) & 1;
 }
 
 static CHIP_LOGIC(74147B) {
-	pin[7] = _EQ0 || _EQ1 || _EQ2 || _EQ5 || _EQ6 || _EQ9;
+	pin[7] = (~encode(pin) >> 1) & 1;
 }
 
 static CHIP_LOGIC(74147C) {
-	pin[6] = _EQ0 || _EQ1 || _EQ2 || _EQ7 || _EQ8 || _EQ9;
+	pin[6] = (~encode(pin) >> 2) & 1;
 }
 
 static CHIP_LOGIC(74147D) {
-	pin[14] = !(_EQ1 || _EQ2);
+	pin[14] = (~encode(pin) >> 3) & 1;
 }
 
 CHIP_DEBUG {

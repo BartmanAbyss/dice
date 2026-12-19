@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "circuit.h"
+
+// Run a circuit without UI and dump what it produced, for automated debugging.
+//   dice <game> -headless <ms> [-screenshot file.bmp [-interval <ms>]] [-vcd file.vcd] [-log file.txt] [-probe chip,pin]...
+struct HeadlessOptions {
+	double run_ms = 0;        // emulated time to run; 0 = headless mode disabled
+	std::string screenshot;   // last completed frame, as BMP
+	double interval_ms = 0;   // also write file_<ms>.bmp every interval
+	std::string vcd;          // all debug traces, including probes
+	std::string log;          // everything from log_print
+	std::vector<DebugNet> probes;
+
+	bool enabled() const { return run_ms > 0; }
+
+	// Consumes argv[i] (and its value) if it is a headless option
+	bool parse(int argc, char** argv, int& i);
+};
+
+// expects the GL context to be current, returns process exit code
+int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video, int width, int height);

@@ -1,0 +1,77 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A fork of DICE (Discrete Integrated Circuit Emulator), which simulates CPU-less arcade games at the chip/gate level from their schematics. This fork adds Sega's *Monaco GP* (1979, `monacogp`, still in progress), ports the app to x64 Visual Studio and SDL3, and replaces the old phoenix GUI with Dear ImGui, including a signal trace debugger.
+
+## Build and run
+
+Windows x64 only, C++20, Visual Studio 2026 (toolset v145). Build `dice.sln` in Visual Studio, or from PowerShell:
+
+```powershell
+$msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'MSBuild\**\Bin\MSBuild.exe'
+& $msbuild dice.sln /m /v:m /nologo /p:Configuration=Debug /p:Platform=x64
+```
+
+```powershell
+.\build\dice.x64_Debug\dice.exe monacogp -window -debug
+```
+
+- Output goes to `build\dice.x64_{Debug,Release}\`. The many warnings from `phoenix/nall` are expected.
+- The first argument is a game's `command_line` name from `game_list.h`. `-debug` enables the debugger, which **starts paused** (press Run or Step). The game-selection and settings dialogs have not been ported to ImGui, so always pass a game name.
+- The Win32/x86 configurations are not set up, and the `Makefile` is the stale upstream one (C++11, SDL 1, no monacogp). Don't use either.
+- There are no tests or linter. Verify a change by building, running a game headless (see below), and checking the log for `WARNING:`/`ERROR:` lines. `log_print` (`log.h`, `std::format` syntax) writes to the debugger's Console window and to `OutputDebugString`, not stdout.
+- ROMs are zips in `roms/`, looked up next to the exe and then in `../../roms/`. ROMs match by CRC first, then by name. A missing ROM **silently** reads as `0xff`, because the error popups are commented out.
+- New source files must be added to `dice.vcxproj` and `dice.vcxproj.filters` by hand.
+
+### Headless runs (`headless.cpp`)
+
+Runs a game without UI, as fast as possible, and writes what it produced:
+
+```powershell
+.\build\dice.x64_Release\dice.exe monacogp -window -headless 600 -screenshot out.bmp -log out.txt -vcd out.vcd -probe B78.IC88,8
+```
+
+- `-headless <ms>` is emulated time. `monacogp` runs about 8x slower than real time in Release, so prefer short runs and Release builds.
+- `-interval <ms>` also writes `out_<ms>.bmp` along the way. One run with it is cheaper than several runs.
+- `-vcd` writes all `TRACE`s plus any `-probe` (a `chip,pin` with its board prefix, or a net name). It gets large: about 450 MB for 600 ms of `monacogp`.
+- Set `SDL_AUDIO_DRIVER=dummy` to avoid sound output.
+
+## Architecture
+
+### Descriptions → Circuit → event simulation
+
+1. **Chips** (`chips/*.cpp`, macros in `chip_desc.h`): a `CHIP_DESC(name)` is an array of sub-chips, each with exactly **one output pin**, its inputs and a propagation delay. Sub-chips connect to each other by shared pin number; purely internal pins use `i1`..`i24` (25-48). Each sub-chip becomes one runtime `Chip`.
+   - `CHIP_LOGIC` functions are evaluated only at construction, over every input combination, to fill a lookup table. They must be pure functions of `pin`/`prev_pin`/`event_pin`, and table size doubles with each input.
+   - Edge-triggered logic needs the clock in `EVENT_PINS` (for `POS_EDGE_PIN`/`NEG_EDGE_PIN`). State needs `PREV_OUTPUT_PIN`.
+   - `CUSTOM_LOGIC` chips (video, audio, input, 555s, loggers) instead run a callback on each input change and must do `chip->inputs ^= mask` themselves.
+2. **Games** (`games/*.cpp`, macros in `circuit_desc.h`): `CIRCUIT_LAYOUT(name)` is a static netlist of `CHIP`, `CONNECTION`, `NET`, `TRACE`, `SUB_CIRCUIT`, `VIDEO`, `INPUT`, etc.
+3. **`CircuitBuilder`** (`circuit.cpp`) turns the netlist into linked `Chip`s. It removes non-custom chips whose outputs are unused and ties unconnected inputs to **GND**, logging both. Real TTL inputs float **high**, so inputs left open in a schematic (7474 set/reset, unused NAND inputs) must be connected to `VCC` explicitly. One output can drive at most 64 chips.
+4. **Simulation**: `Circuit::run` pops a time-ordered event queue, in picoseconds (`Circuit::timescale`). `chip.cpp` also detects repeating signal patterns and puts chips to sleep, replaying their cycles. This is the subtle, performance-critical part. If a chip misbehaves or runs slowly because of it, use `OPTIMIZATION_HINT` or `DISABLE_OPTIMIZATION` in the game's netlist.
+
+To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chip_list.h` (use `CHIP_ALIAS` for pin-compatible parts). To add a game: add it to both lists in `game_list.h`.
+
+### Nets and sub-circuits
+
+- `NET("NAME", chip, pin)` names a chip output. Using a name **without a pin** in `CONNECTION` or `TRACE` means a net lookup.
+- Net names are global, and a net's chip must be written with its full board prefix, even inside a sub-circuit. Plain chip names inside a sub-circuit get the prefix added automatically.
+- `TRACE` entries only work in the top-level layout, not in sub-circuits. Bus traces list the most significant bit first.
+
+### Monaco GP (`games/monacogp.cpp`)
+
+- Two boards are sub-circuits: `board77` (macro `B77`, prefix `"B77."`) and `board78` (macro `B78`, prefix `"B78."`). The top-level `monacogp` layout holds video output and debug traces.
+- `icN` macros are chip names. Signal macros start with `_`, with a trailing `n` for active-low, and are grouped by schematic page (A, B, C, ...). They expand either to a net name or to a `chip,pin` pair. Signals that aren't implemented yet are stubbed to `VCC`/`GND` with `// TODO`.
+- Schematics are the PDFs in `doc/`. In `monaco gp.pdf`, sheets B-E and H are pages 35-38 and 34. Transcribed connections are marked green and signals orange.
+- Colors come from the priority encoder IC2 through inverters: A is red, B is **blue**, C is **green**. `VIDEO` pin 4 is half intensity (only for `VIDEO_MONITOR_TYPE(RGB)`).
+- Emulated flip-flops react to pulses of any length, so decoder glitches that real parts ignore can clock them. `PULSE_FILTER` is for that.
+
+### App and debugger (`main.cpp`)
+
+- `main.cpp` holds the SDL3/OpenGL setup, main loop and all ImGui windows: Debugger (traces), Schematic (WIP) and Console. Large commented-out blocks are old phoenix UI kept as porting reference, as are `ui/*_window.h` and `main_old.cpp` (not compiled). phoenix/nall is still used for utilities such as config and unzip.
+- `Video` renders to an FBO texture, which the main loop draws as the background behind the ImGui windows.
+- With the debugger on, each `TRACE` adds a hidden `_TRACE_n` chip that records events into `Circuit::debug_traces`. The set of traces is fixed at construction, so the "+" button, which adds the signals feeding a chip, **rebuilds the circuit and re-simulates** to the current time. It does this through `run_queue`, so the circuit isn't deleted while the UI is iterating over it.
+- The Schematic window shows pinouts only for chips that define a `CHIP_DEBUG` block and end with `CHIP_DESC_END_DEBUG`. Templates are in a comment in `chip_desc.h`.
+- `VCD_LOG` chips are the older alternative for tracing: they write `.vcd` files for GTKWave (`gtkwave.cmd`).
+- Settings are stored in `settings.cfg` in a `dice` folder under the user's config directory, with per-game DIP switch settings beside it.

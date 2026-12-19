@@ -15,6 +15,16 @@
 // 74259 is a 8-bit addressable latch IC in a 16-pin DIP package
 CHIP_DESC(74259) = { CHIP_DESC_END };
 
+// Not on the boards: swallows pulses that are too short for a 7474 (datasheet minimum: 30ns clock/clear),
+// because the emulated 7474 reacts to pulses of any length.
+static CHIP_LOGIC(PULSE_FILTER) { pin[2] = pin[1]; }
+static CHIP_DESC(PULSE_FILTER) = {
+	CHIP_START(PULSE_FILTER)
+		INPUT_PINS(1) OUTPUT_PIN(2)
+		OUTPUT_DELAY_NS(25.0, 25.0),
+	CHIP_DESC_END
+};
+
 // from https://github.com/mamedev/mame/blob/master/src/mame/sega/monacogp.cpp
 static RomDesc ic59_desc("monacogp", "pra125.ic59", 0x7a66ed4c);
 static RomDesc ic65_desc("monacogp", "pra126.ic65", 0x5d7a8f12);
@@ -198,6 +208,7 @@ INPUT_DESC_END
 #define _GAME         GND // TODO
 #define _GAMEn        VCC // TODO
 #define _EXTEND       GND // TODO
+#define _EXTENDn      VCC // TODO
 #define _INI_RESETn   VCC // TODO
 
 // B
@@ -239,9 +250,8 @@ INPUT_DESC_END
 
 // C
 #define _TV_RED       B78 ic7,8
-#define _TV_GREEN     B78 ic7,10
-#define _TV_BLUE      B78 ic7,12
-#define _EXTEND       GND // TODO
+#define _TV_GREEN     B78 ic7,12
+#define _TV_BLUE      B78 ic7,10
 
 // D
 #define _ROAD           "ROAD"
@@ -351,10 +361,10 @@ INPUT_DESC_END
 #define _SP_D         GND // TODO
 
 // I
-#define _S_100_A      GND // TODO
-#define _S_100_B      GND // TODO
-#define _S_100_C      GND // TODO
-#define _S_100_D      GND // TODO
+#define _S_100_A      VCC // TODO: has pull-up
+#define _S_100_B      VCC // TODO: has pull-up
+#define _S_100_C      VCC // TODO: has pull-up
+#define _S_100_D      VCC // TODO: has pull-up
 #define _S_100_D_buf  GND // TODO
 
 // M
@@ -369,8 +379,8 @@ INPUT_DESC_END
 #define _BRIDGE_Rn    VCC // TODO
 #define _BRIDGE_Yn    VCC // TODO
 #define _BRIDGE_Wn    VCC // TODO
-#define _BRIDGE_DBLn  VCC // TODO
-#define _BRIDGE BLn   VCC // TODO
+#define _BRIDGE_DBUn  VCC // TODO (dark blue)
+#define _BRIDGE_BUn   VCC // TODO
 #define _SIG_BLn      VCC // TODO
 #define _DUMMY_BLn    VCC // TODO
 
@@ -927,7 +937,7 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic55,6, ic70,9)
 
 	// IC71
-	CONNECTION(_H8, ic71,1)
+	CONNECTION(_H4, ic71,1)
 	CONNECTION(_H6, ic71,4)
 	CONNECTION(_H7, ic71,2)
 	CONNECTION(ic68,13, ic71,5)
@@ -944,7 +954,7 @@ static CIRCUIT_LAYOUT(board78)
 	// IC55
 	CONNECTION(_H5n, ic55,5)
 	CONNECTION(_H8, ic55,4)
-	CONNECTION(_GAME, ic55,3)
+	CONNECTION(_GAMEn, ic55,3)
 
 	// IC52
 	CONNECTION(ic71,8, ic52,5)
@@ -1214,7 +1224,7 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic15,3, ic10,2)
 	CONNECTION(ic13,8, ic10,1)
 
-	CONNECTION(_EXTEND, ic10,10)
+	CONNECTION(_EXTENDn, ic10,10)
 	CONNECTION(ic5,7, ic10,9)
 
 	// IC4
@@ -1290,7 +1300,7 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(_ROAD, ic5,5)
 	CONNECTION(_Y_LINEn, ic5,11)
 	CONNECTION(ic9,6, ic5,3)
-	CONNECTION(_BRIDGE_DBLn, ic5,6)
+	CONNECTION(_BRIDGE_BUn, ic5,6)
 	CONNECTION(_BRIDGE_Yn, ic5,10)
 	CONNECTION(_BRIDGE_Wn, ic5,13)
 
@@ -1299,7 +1309,7 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic8,12, ic9,10)
 
 	CONNECTION(_V_Circle4, ic9,4)
-	CONNECTION(_BRIDGE_DBLn, ic9,5)
+	CONNECTION(_BRIDGE_DBUn, ic9,5)
 
 	// IC44
 	CONNECTION(_HOUSE_Rn, ic44,13)
@@ -1534,7 +1544,7 @@ static CIRCUIT_LAYOUT(board78)
 
 	// IC56
 	CONNECTION(ic56,3, ic56,12)
-	CONNECTION(ic56,3, ic56,13)
+	CONNECTION(ic87,8, ic56,13)
 
 	CONNECTION(ic104,11, ic56,2)
 	CONNECTION(ic68,7, ic56,1)
@@ -1579,15 +1589,20 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic95,11, ic88,1)
 	CONNECTION(_MH6, ic88,2)
 	CONNECTION(_MH5, ic88,3)
-	CONNECTION(VCC, ic88,4) // Barto?
+	CONNECTION(VCC, ic88,4) // /SET, open
 
 	CONNECTION(_V8n, ic88,12)
-	CONNECTION(ic81,11, ic88,11)
-	CONNECTION(ic81,3, ic88,13)
-	CONNECTION(VCC, ic88,10) // Barto?
+	// The counters feeding IC81 cause ~10ns glitches when they are reloaded
+	CHIP("IC88_CK", PULSE_FILTER)
+	CHIP("IC88_CL", PULSE_FILTER)
+	CONNECTION(ic81,11, "IC88_CK",1)
+	CONNECTION("IC88_CK",2, ic88,11)
+	CONNECTION(ic81,3, "IC88_CL",1)
+	CONNECTION("IC88_CL",2, ic88,13)
+	CONNECTION(VCC, ic88,10) // /SET, open
 
 	// IC73
-	CONNECTION(ic40,5, ic73,4)
+	CONNECTION(ic40,6, ic73,4)
 	CONNECTION(ic68,7, ic73,3)
 	CONNECTION(ic88,8, ic73,5)
 
@@ -1699,8 +1714,8 @@ static CIRCUIT_LAYOUT(board78)
 	// IC24 '42
 	CONNECTION(_S_100_A, ic24,15)
 	CONNECTION(_S_100_B, ic24,14)
-	CONNECTION(_S_100_D, ic24,13)
-	CONNECTION(_S_100_C, ic24,12)
+	CONNECTION(_S_100_C, ic24,13)
+	CONNECTION(_S_100_D, ic24,12)
 
 	// IC38
 	CONNECTION(ic45,3, ic38,13)
@@ -1813,6 +1828,34 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic80,4, ic94,9)
 	CONNECTION(ic74,5, ic94,11)
 	CONNECTION(ic88,8, ic94,10)
+
+	// Inputs left open in the schematic
+	//////////////////////////////////////////////////////////////////////////
+
+	// Open TTL inputs read as high, but the emulator connects them to GND.
+	// That would e.g. permanently set and reset all the 7474s.
+	CONNECTION(VCC, ic2,11) // 74147
+	CONNECTION(VCC, ic4,2) // 7430
+	CONNECTION(VCC, ic4,4)
+	CONNECTION(VCC, ic8,4) // 7411
+	CONNECTION(VCC, ic13,1) // 7430
+	CONNECTION(VCC, ic20,3) // 74157
+	CONNECTION(VCC, ic25,4) // 7474
+	CONNECTION(VCC, ic25,10)
+	CONNECTION(VCC, ic27,4) // 7430
+	CONNECTION(VCC, ic31,4) // 7474
+	CONNECTION(VCC, ic31,10)
+	CONNECTION(VCC, ic33,4) // 7430
+	CONNECTION(VCC, ic33,5)
+	CONNECTION(VCC, ic38,1) // 7474
+	CONNECTION(VCC, ic38,4)
+	CONNECTION(VCC, ic38,10)
+	CONNECTION(VCC, ic40,4) // 7474
+	CONNECTION(VCC, ic40,10)
+	CONNECTION(VCC, ic40,13)
+	CONNECTION(VCC, ic74,4) // 7474
+	CONNECTION(VCC, ic79,1) // 74174
+	CONNECTION(GND, ic20,15) // /EN
 CIRCUIT_LAYOUT_END
 
 #pragma endregion
@@ -1827,31 +1870,35 @@ CIRCUIT_LAYOUT( monacogp )
 	VIDEO(monacogp)
 	INPUT(monacogp)
 
-	CHIP("XF", 7404) // used to invert VBLANK
+	// Helper gates, not on the boards
+	CHIP("XF", 7404)
+	CHIP("XG", 7432)
 	CONNECTION(_VSYNCn, "XF",1)
 	CONNECTION(_HSYNCn, "XF",3)
+	CONNECTION(B78 ic1,6, "XF",5)
+	CONNECTION(_V8, "XG",1)
+	CONNECTION(B78 ic101,8, "XG",2)
 
     //********************************************
     // OUTPUT
     //********************************************
 
-    CONNECTION("VIDEO", Video::VBLANK_PIN, _VSYNC)
-    CONNECTION("VIDEO", Video::HBLANK_PIN, _HSYNC)
+	// The two parts of /TV-BLANKING (IC101), which forces the colors to black
+	NET("HBLANK", B78 ic116,5)
+	NET("VBLANK", "XG",3)
 
-	NET("VIDEO_R", B78 ic2,9)
-	NET("VIDEO_G", B78 ic2,7)
-	NET("VIDEO_B", B78 ic2,6)
+    CONNECTION("VIDEO", Video::VBLANK_PIN, "VBLANK")
+    CONNECTION("VIDEO", Video::HBLANK_PIN, "HBLANK")
 
-
+	NET("VIDEO_R", _TV_RED)
+	NET("VIDEO_G", _TV_GREEN)
+	NET("VIDEO_B", _TV_BLUE)
+	NET("VIDEO_HALF", "XF",6) // IC1 low pulls R, G, B to half level with 470 Ohm
 
     CONNECTION("VIDEO_R",  "VIDEO",1) // R
     CONNECTION("VIDEO_G",  "VIDEO",2) // G
     CONNECTION("VIDEO_B",  "VIDEO",3) // B
-
-	// TEST
-	//CONNECTION(_TREE_GRASS_Gn,  "VIDEO",1) // R
-	//CONNECTION(_TREE_GRASS_BLn,  "VIDEO",2) // G
-	//CONNECTION(_SIDELINEn,  "VIDEO",3) // B
+    CONNECTION("VIDEO_HALF",  "VIDEO",4)
 
 	// Debug Traces
 	//////////////////////////////////////////////////////////////////////////

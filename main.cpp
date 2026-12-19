@@ -32,6 +32,7 @@ using namespace nall;
 #include <functional>
 
 #include "log.h"
+#include "headless.h"
 
 // https://stackoverflow.com/a/43482911
 template <typename T>
@@ -121,6 +122,7 @@ struct MainWindow {
 	Video* video{};
 	Circuit* circuit{};
 	RealTimeClock real_time;
+	bool save_settings = true;
 
 	struct UserInterfaceState {
 		bool pause, throttle, fullscreen, quit;
@@ -320,7 +322,7 @@ struct MainWindow {
 	}
 
 	~MainWindow() {
-		settings.save();
+		if(save_settings) settings.save();
 		if(circuit) delete circuit;
 		delete video;
 		delete input;
@@ -513,6 +515,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 int main(int argc, char** argv)
 #endif
 {
+	// Needed before the window is created, which stays hidden in headless mode
+	HeadlessOptions headless;
+	for(int i = 2; i < argc; i++)
+		headless.parse(argc, argv, i);
+
 	// Setup SDL
 	// [If using SDL_MAIN_USE_CALLBACKS: all code below until the main loop starts would likely be your SDL_AppInit() function]
 	if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
@@ -582,7 +589,8 @@ int main(int argc, char** argv)
 	SDL_GL_MakeCurrent(window, gl_context);
 	SDL_GL_SetSwapInterval(1); // Enable vsync
 	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-	SDL_ShowWindow(window);
+	if(!headless.enabled())
+		SDL_ShowWindow(window);
 
 	glewInit();
 
@@ -643,6 +651,13 @@ if(argc > 1) {
 		if(strcmp(argv[i], "-debug") == 0) enable_debugger = true;
 	}
 
+	if(headless.enabled()) {
+		enable_debugger = !headless.vcd.empty();
+		extra_traces.insert(headless.probes.begin(), headless.probes.end());
+		main_window->settings.throttle = false;
+		main_window->save_settings = false;
+	}
+
 	for(const GameDesc& g : game_list) {
 		if(strcmp(argv[1], g.command_line) == 0) {
 			gameDesc = &g;
@@ -656,6 +671,16 @@ if(argc > 1) {
 int width, height;
 SDL_GetWindowSizeInPixels(window, &width, &height);
 main_window->video->video_init(width, height, main_window->settings.video); // TEST
+
+if(headless.enabled()) {
+	if(!main_window->circuit) return 1; // unknown game
+	int result = run_headless(headless, *main_window->circuit, *main_window->video, width, height);
+	delete main_window;
+	SDL_GL_DestroyContext(gl_context);
+	SDL_DestroyWindow(window);
+	SDL_Quit();
+	return result;
+}
 
 	// Setup Dear ImGui style
 	ImGui::StyleColorsDark();
