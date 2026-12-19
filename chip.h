@@ -346,6 +346,7 @@ public:
 	int event_mask;
 	int prev_output_mask;
     uint32_t disconnected = 0;      // Mask of inputs that are not up to date, see set_lazy
+    uint64_t unplugged = 0;         // Mask of output links that were disconnected by lazy chips
 
     std::vector<ChipLink> input_links;
 
@@ -410,11 +411,12 @@ public:
 
     static void update_inputs_simple(Chip* chip, int mask);
 
-    void set_lazy();
+    void set_lazy(uint32_t enable_inputs = 0);
     void update_inputs_lazy(int mask);
     void wake_lazy();
     void make_dormant();
     int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
+    uint32_t disabled_inputs() const { return ((1u << input_links.size()) - 1) & ~(1u << enable_pin); } // Irrelevant if is_disabled
     bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }
     void connect_inputs(uint32_t mask);
     void disconnect_inputs(uint32_t mask);

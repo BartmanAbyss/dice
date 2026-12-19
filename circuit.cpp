@@ -217,6 +217,11 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
 
     for(auto& group : lazy_groups)
         group->start();
+
+    // Later, this is done when the enable changes
+    for(Chip* chip : chips)
+        if(chip->lazy && chip->is_disabled())
+            chip->disconnect_inputs(chip->disabled_inputs());
 }
 
 void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, void* custom, int queue_size, int subcycle_size)
@@ -232,7 +237,14 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
         else if(d->isCombinational()) // LAZY_EVALUATION, doesn't need a history
         {
             chips.push_back(new Chip(1, 64, circuit, d, custom));
-            chips.back()->set_lazy();
+
+            // LAZY_EVALUATION_ENABLE
+            uint32_t enable_inputs = 0;
+            for(int i = 0; d->input_pins[i]; i++)
+                if((uint32_t(subcycle_size) >> d->input_pins[i]) & 1)
+                    enable_inputs |= 1u << i;
+
+            chips.back()->set_lazy(enable_inputs);
 
             // With an enable pin, the other inputs are connected individually
             if(chips.back()->enable_pin < 0)

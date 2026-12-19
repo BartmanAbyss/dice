@@ -66,12 +66,12 @@ CHIP_LOGIC( 82S141 )
 
     static const constexpr int outputs[]{ 9, 10, 11, 13, 14, 15, 16, 17 };
 
-	// TODO: Add chip selects.
-    bool Y = (!pin[21]) && (!pin[22]) && pin[23] && pin[24];
+    // High impedance is not supported, disabled outputs read as 1 (like a floating TTL input)
+    const bool enabled = !pin[21] && !pin[20] && pin[19] && pin[18];
 
     int P = outputs[BIT];
     
-    pin[P] = (RomDesc::get_data(rom, addr) >> BIT) & 1;
+    pin[P] = enabled ? (RomDesc::get_data(rom, addr) >> BIT) & 1 : 1;
 }
 
 // The Signetics datasheet says 40 ns typical address access time, but that causes faint glitch lines in monacogp

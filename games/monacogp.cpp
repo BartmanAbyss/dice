@@ -25,6 +25,24 @@ static CHIP_DESC(PULSE_FILTER) = {
 	CHIP_DESC_END
 };
 
+// Not on the boards: data bus shared by two PROMs (IC12, IC17), only one of them is enabled at a time.
+// Inputs: 1-8 and 9-16, outputs: 17-24
+template<int BIT> static CHIP_LOGIC(PROM_BUS) { pin[17 + BIT] = pin[1 + BIT] & pin[9 + BIT]; }
+static CHIP_DESC(PROM_BUS) = {
+	CHIP_START(PROM_BUS<0>) INPUT_PINS(1,  9) OUTPUT_PIN(17) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<1>) INPUT_PINS(2, 10) OUTPUT_PIN(18) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<2>) INPUT_PINS(3, 11) OUTPUT_PIN(19) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<3>) INPUT_PINS(4, 12) OUTPUT_PIN(20) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<4>) INPUT_PINS(5, 13) OUTPUT_PIN(21) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<5>) INPUT_PINS(6, 14) OUTPUT_PIN(22) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<6>) INPUT_PINS(7, 15) OUTPUT_PIN(23) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PROM_BUS<7>) INPUT_PINS(8, 16) OUTPUT_PIN(24) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_DESC_END
+};
+
+// B78 IC18, only the second half is used: C4, R16
+static Mono74123Desc b78_ic18_desc(K_OHM(47), U_FARAD(1.5), K_OHM(47), U_FARAD(1.5));
+
 // from https://github.com/mamedev/mame/blob/master/src/mame/sega/monacogp.cpp
 static RomDesc ic59_desc("monacogp", "pra125.ic59", 0x7a66ed4c);
 static RomDesc ic65_desc("monacogp", "pra126.ic65", 0x5d7a8f12);
@@ -210,6 +228,7 @@ INPUT_DESC_END
 #define _EXTEND       GND // TODO
 #define _EXTENDn      VCC // TODO
 #define _INI_RESETn   VCC // TODO
+#define _EX_SIGNAL_CPn VCC // TODO
 
 // B
 #define _EX_GAMEOVERn "EX_GAMEOVERn"
@@ -289,6 +308,7 @@ INPUT_DESC_END
 // E
 #define _14MHZ        "14MHZ"
 #define _7MHZ         "7MHZ"
+#define _7MHZ_M       "7MHZ_M"
 #define _H0           "H0"
 #define _H1           "H1"
 #define _H2           "H2"
@@ -325,6 +345,10 @@ INPUT_DESC_END
 #define _VSYNCn       "/VSYNC"
 #define _HSYNC        "HSYNC"
 #define _VSYNC        "VSYNC"
+
+// F
+#define _ACCE_D       GND // TODO
+#define _EXPLO_SEL_D  GND // TODO
 
 // G
 #define _LIGHTn       VCC // TODO
@@ -368,21 +392,27 @@ INPUT_DESC_END
 #define _S_100_D_buf  GND // TODO
 
 // M
-#define _RESCUE_Wn    VCC // TODO
-#define _RESCUE_Rn    VCC // TODO
-#define _RESCUE_BLn   VCC // TODO
-#define _DUMMY_Wn     VCC // TODO
-#define _DUMMY_Rn     VCC // TODO
-#define _DUMMY_AREAn  VCC // TODO
-#define _SIG_Yn       VCC // TODO
-#define _RESCUE_Yn    VCC // TODO
-#define _BRIDGE_Rn    VCC // TODO
-#define _BRIDGE_Yn    VCC // TODO
-#define _BRIDGE_Wn    VCC // TODO
-#define _BRIDGE_DBUn  VCC // TODO (dark blue)
-#define _BRIDGE_BUn   VCC // TODO
-#define _SIG_BLn      VCC // TODO
-#define _DUMMY_BLn    VCC // TODO
+#define _RESCUE_Wn      "/RESCUE_W"
+#define _RESCUE_Rn      "/RESCUE_R"
+#define _RESCUE_BLn     "/RESCUE_BL"
+#define _RESCUE_Yn      "/RESCUE_Y"
+#define _R_L_SIDEn      "/R_L_SIDE"
+#define _EXT_CAR_CONT   "EXT_CAR_CONT"
+#define _RESCUE_CPn     "/RESCUE_CP"
+#define _SIG_Yn         "/SIG_Y"
+#define _SIG_BLn        "/SIG_BL"
+#define _DUMMY_AREAn    "/DUMMY_AREA"
+#define _DUMMY_Wn       "/DUMMY_W"
+#define _DUMMY_Rn       "/DUMMY_R"
+#define _DUMMY_BLn      "/DUMMY_BL"
+#define _GAME_OVER      "GAME_OVER"
+#define _BRIDGE_BUn     "/BRIDGE_BU"
+#define _BRIDGE_Rn      "/BRIDGE_R"
+#define _BRIDGE_Yn      "/BRIDGE_Y"
+#define _BRIDGE_DBUn    "/BRIDGE_DBU"
+#define _BRIDGE_Wn      "/BRIDGE_W"
+#define _L2_SIDEn       "/L2_SIDE"
+#define _R2_SIDEn       "/R2_SIDE"
 
 /**************************************************************************
 **** 96577X ****
@@ -578,7 +608,7 @@ static CIRCUIT_LAYOUT(board78)
 	CHIP(ic14, 7420)
 	CHIP(ic15, 7408)
 	CHIP(ic16, 7400)
-	CHIP(ic18, 74123)
+	CHIP(ic18, 74123, &b78_ic18_desc)
 	CHIP(ic19, 7410)
 
 	CHIP(ic20, 74157)
@@ -706,6 +736,7 @@ static CIRCUIT_LAYOUT(board78)
 	//////////////////////////////////////////////////////////////////////////
 
 	NET(_14MHZ        ,B78"CRYSTAL", 1)
+	NET(_7MHZ_M       ,B78 ic117,6) // same signal, for sheet M and the other boards
 	NET(_7MHZ         ,B78 ic109,6) // ic117,6 is the same signal for the other boards
 	NET(_H0           ,B78 ic108,14)
 	NET(_H1           ,B78 ic108,13)
@@ -1829,6 +1860,410 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic74,5, ic94,11)
 	CONNECTION(ic88,8, ic94,10)
 
+	// Page 39: M - Rescue Car, Dummy Car (lives), Signal, Bridge Ends
+	//////////////////////////////////////////////////////////////////////////
+
+	NET(_RESCUE_Wn     , B78 ic22,8)
+	NET(_RESCUE_Rn     , B78 ic16,6)
+	NET(_RESCUE_BLn    , B78 ic22,10)
+	NET(_RESCUE_Yn     , B78 ic22,12)
+	NET(_R_L_SIDEn     , B78 ic59,10)
+	NET(_EXT_CAR_CONT  , B78 ic49,4)
+	NET(_RESCUE_CPn    , B78 ic7,4)
+	NET(_SIG_Yn        , B78 ic9,3)
+	NET(_SIG_BLn       , B78 ic9,11)
+	NET(_DUMMY_AREAn   , B78 ic26,8)
+	NET(_DUMMY_Wn      , B78 ic56,6)
+	NET(_DUMMY_Rn      , B78 ic56,8)
+	NET(_DUMMY_BLn     , B78 ic55,12)
+	NET(_GAME_OVER     , B78 ic59,6)
+	NET(_BRIDGE_BUn    , B78 ic6,1)
+	NET(_BRIDGE_Rn     , B78 ic6,2)
+	NET(_BRIDGE_Yn     , B78 ic6,3)
+	NET(_BRIDGE_DBUn   , B78 ic6,5)
+	NET(_BRIDGE_Wn     , B78 ic6,6)
+	NET(_L2_SIDEn      , B78 ic16,3)
+	NET(_R2_SIDEn      , B78 ic16,11)
+
+	// Rescue car: position in "H" direction (vertical, screen)
+
+	// IC42
+	CONNECTION(_V_CA, ic42,3)
+	CONNECTION(_V8, ic42,4)
+	CONNECTION(ic35,5, ic42,5)
+
+	// IC43 '157
+	CONNECTION(ic42,6, ic43,1)
+	CONNECTION(GND, ic43,2)
+	CONNECTION(GND, ic43,3)
+	CONNECTION(VCC, ic43,5)
+	CONNECTION(GND, ic43,6)
+	CONNECTION(GND, ic43,11)
+	CONNECTION(GND, ic43,10)
+	CONNECTION(VCC, ic43,14)
+	CONNECTION(VCC, ic43,13)
+	CONNECTION(GND, ic43,15)
+
+	// IC36 '161
+	CONNECTION(VCC, ic36,1)
+	CONNECTION(VCC, ic36,7)
+	CONNECTION(VCC, ic36,10)
+	CONNECTION(_7MHZ_M, ic36,2)
+	CONNECTION(ic43,4, ic36,3)
+	CONNECTION(ic43,7, ic36,4)
+	CONNECTION(ic43,9, ic36,5)
+	CONNECTION(ic43,12, ic36,6)
+	CONNECTION(ic44,8, ic36,9)
+
+	// IC37 '161
+	CONNECTION(VCC, ic37,1)
+	CONNECTION(VCC, ic37,7)
+	CONNECTION(ic36,15, ic37,10)
+	CONNECTION(_7MHZ_M, ic37,2)
+	CONNECTION(VCC, ic37,3)
+	CONNECTION(VCC, ic37,4)
+	CONNECTION(GND, ic37,5)
+	CONNECTION(GND, ic37,6)
+	CONNECTION(ic44,8, ic37,9)
+
+	// IC57 '107/2
+	CONNECTION(VCC, ic57,8)
+	CONNECTION(ic37,15, ic57,9)
+	CONNECTION(VCC, ic57,10)
+	CONNECTION(VCC, ic57,11)
+
+	// IC44
+	CONNECTION(ic36,15, ic44,9)
+	CONNECTION(ic37,15, ic44,10)
+	CONNECTION(ic57,5, ic44,11)
+
+	CONNECTION(ic57,5, ic44,3)
+	CONNECTION(ic37,12, ic44,4)
+	CONNECTION(ic37,11, ic44,5)
+
+	// IC35 '74
+	CONNECTION(_HSn, ic35,2)
+	CONNECTION(ic44,6, ic35,3)
+	CONNECTION(ic42,8, ic35,4)
+	CONNECTION(VCC, ic35,1)
+
+	// IC60
+	CONNECTION(ic35,6, ic60,1)
+	CONNECTION(_V_Circle3, ic60,2)
+	CONNECTION(_V4n, ic60,13)
+
+	// IC59
+	CONNECTION(ic60,12, ic59,11)
+
+	// IC10
+	CONNECTION(ic59,10, ic10,4)
+	CONNECTION(ic44,6, ic10,5)
+
+	// IC30 PR-138
+	CONNECTION(VCC, ic30,18)
+	CONNECTION(VCC, ic30,19)
+	CONNECTION(GND, ic30,20)
+	CONNECTION(GND, ic30,21)
+	CONNECTION(_V0, ic30,8)
+	CONNECTION(_V1, ic30,7)
+	CONNECTION(_V2, ic30,6)
+	CONNECTION(_V3, ic30,5)
+	CONNECTION(ic36,12, ic30,4)
+	CONNECTION(ic36,11, ic30,3)
+	CONNECTION(ic37,14, ic30,2)
+	CONNECTION(ic37,13, ic30,1)
+	CONNECTION(_VS4, ic30,23)
+
+	// IC29 '157
+	CONNECTION(ic36,13, ic29,1)
+	CONNECTION(ic10,6, ic29,15)
+	CONNECTION(ic30,9, ic29,2)
+	CONNECTION(ic30,10, ic29,3)
+	CONNECTION(ic30,11, ic29,5)
+	CONNECTION(ic30,13, ic29,6)
+	CONNECTION(ic30,14, ic29,11)
+	CONNECTION(ic30,15, ic29,10)
+	CONNECTION(ic30,16, ic29,14)
+	CONNECTION(ic30,17, ic29,13)
+
+	// IC22, IC16
+	CONNECTION(ic29,12, ic22,11)
+	CONNECTION(ic29,7, ic22,9)
+	CONNECTION(ic29,4, ic22,13)
+	CONNECTION(_VS32, ic16,4)
+	CONNECTION(ic29,9, ic16,5)
+
+	// Rescue car: control
+
+	// IC49 '393/2
+	CONNECTION(_VS64, ic49,1)
+	CONNECTION(_EXTENDn, ic49,2)
+
+	// IC42
+	CONNECTION(ic35,8, ic42,9)
+	CONNECTION(ic49,4, ic42,10)
+	CONNECTION(ic49,3, ic42,11)
+
+	// IC45, IC47
+	CONNECTION(_ACCE_D, ic45,9)
+	CONNECTION(ic49,6, ic45,10)
+
+	CONNECTION(ic45,8, ic47,9)
+	CONNECTION(_VS64, ic47,10)
+
+	// IC35 '74
+	CONNECTION(ic49,5, ic35,10)
+	CONNECTION(ic47,8, ic35,11)
+	CONNECTION(_S_100_C, ic35,12)
+	CONNECTION(VCC, ic35,13)
+
+	// IC18 '123/2
+	CONNECTION(ic35,9, ic18,9)
+	CONNECTION(VCC, ic18,10)
+	CONNECTION(VCC, ic18,11)
+
+	// IC7
+	CONNECTION(ic18,5, ic7,3)
+
+	// Signal
+
+	// IC42, IC73
+	CONNECTION(_H6, ic42,1)
+	CONNECTION(_H5, ic42,2)
+	CONNECTION(_H8n, ic42,13)
+
+	CONNECTION(_VS16, ic73,9)
+	CONNECTION(_GAMEn, ic73,10)
+	CONNECTION(ic42,12, ic73,11)
+
+	// IC59, IC65
+	CONNECTION(_CAR_NO_CONTn, ic59,9)
+
+	CONNECTION(_EXT_500n, ic65,2)
+	CONNECTION(_V_Circle4, ic65,3)
+
+	// IC66
+	CONNECTION(ic73,8, ic66,9)
+	CONNECTION(ic59,8, ic66,10)
+	CONNECTION(ic65,1, ic66,11)
+
+	// IC51 PR-139
+	CONNECTION(VCC, ic51,18)
+	CONNECTION(VCC, ic51,19)
+	CONNECTION(GND, ic51,20)
+	CONNECTION(GND, ic51,21)
+	CONNECTION(_V0, ic51,8)
+	CONNECTION(_V1, ic51,7)
+	CONNECTION(_V2, ic51,6)
+	CONNECTION(_V3, ic51,5)
+	CONNECTION(_V4, ic51,4)
+	CONNECTION(_H1, ic51,3)
+	CONNECTION(_H2, ic51,2)
+	CONNECTION(_H3, ic51,1)
+	CONNECTION(_H4, ic51,23)
+
+	// IC50 '157
+	CONNECTION(_H0, ic50,1)
+	CONNECTION(GND, ic50,15)
+	CONNECTION(ic51,9, ic50,2)
+	CONNECTION(ic51,10, ic50,3)
+	CONNECTION(ic51,11, ic50,5)
+	CONNECTION(ic51,13, ic50,6)
+	CONNECTION(ic51,14, ic50,11)
+	CONNECTION(ic51,15, ic50,10)
+	CONNECTION(ic51,16, ic50,14)
+	CONNECTION(ic51,17, ic50,13)
+
+	// IC9
+	CONNECTION(ic50,12, ic9,1)
+	CONNECTION(ic66,8, ic9,2)
+
+	CONNECTION(ic9,3, ic9,12)
+	CONNECTION(ic66,8, ic9,13)
+
+	// Dummy cars: number of lives in extended play
+
+	// IC39, IC52, IC59
+	CONNECTION(ic52,3, ic39,4)
+	CONNECTION(_EX_SIGNAL_CPn, ic39,5)
+
+	CONNECTION(ic46,2, ic52,1)
+	CONNECTION(ic46,3, ic52,2)
+
+	CONNECTION(_EXPLO_SEL_D, ic59,1)
+
+	// IC46 '193
+	CONNECTION(ic39,6, ic46,5)
+	CONNECTION(ic59,2, ic46,4)
+	CONNECTION(_COININn, ic46,14)
+	CONNECTION(VCC, ic46,11)
+	CONNECTION(GND, ic46,15)
+	CONNECTION(GND, ic46,1)
+	CONNECTION(GND, ic46,10)
+	CONNECTION(GND, ic46,9)
+
+	CONNECTION(ic46,13, ic59,5)
+
+	// IC39
+	CONNECTION(_H6, ic39,9)
+	CONNECTION(_H5, ic39,10)
+
+	// IC53 '153
+	CONNECTION(ic46,3, ic53,14)
+	CONNECTION(ic46,2, ic53,2)
+	CONNECTION(_H8, ic53,1)
+	CONNECTION(GND, ic53,6)
+	CONNECTION(_H5, ic53,5)
+	CONNECTION(VCC, ic53,4)
+	CONNECTION(VCC, ic53,3)
+	CONNECTION(_V_Circle1, ic53,15)
+	CONNECTION(GND, ic53,10)
+	CONNECTION(_H6, ic53,11)
+	CONNECTION(_H6, ic53,12)
+	CONNECTION(ic39,8, ic53,13)
+
+	// IC26
+	CONNECTION(_EXTEND, ic26,12)
+	CONNECTION(_V4, ic26,13)
+	CONNECTION(ic53,7, ic26,10)
+	CONNECTION(ic53,9, ic26,9)
+
+	// IC59, IC52
+	CONNECTION(ic26,8, ic59,3)
+
+	CONNECTION(_VS16, ic52,9)
+	CONNECTION(ic59,4, ic52,10)
+
+	// IC56, IC55
+	CONNECTION(ic52,8, ic56,4)
+	CONNECTION(ic50,7, ic56,5)
+
+	CONNECTION(ic50,4, ic56,9)
+	CONNECTION(ic52,8, ic56,10)
+
+	CONNECTION(ic56,6, ic55,1)
+	CONNECTION(ic59,4, ic55,2)
+	CONNECTION(ic56,8, ic55,13)
+
+	// Bridge ends
+
+	// IC52, the lower half is mirrored
+	CONNECTION(_V7, ic52,12)
+	CONNECTION(VCC, ic52,13)
+
+	// IC23, IC28
+	CONNECTION(_V0, ic23,10)
+	CONNECTION(ic52,11, ic23,9)
+	CONNECTION(_V1, ic23,4)
+	CONNECTION(ic52,11, ic23,5)
+	CONNECTION(_V2, ic23,13)
+	CONNECTION(ic52,11, ic23,12)
+	CONNECTION(_V3, ic23,1)
+	CONNECTION(ic52,11, ic23,2)
+
+	CONNECTION(_V4, ic28,2)
+	CONNECTION(ic52,11, ic28,1)
+	CONNECTION(_V6, ic28,4)
+	CONNECTION(ic52,11, ic28,5)
+
+	// IC21
+	CONNECTION(ic28,6, ic21,9)
+	CONNECTION(_V_Circle2, ic21,10)
+	CONNECTION(ic28,3, ic21,11)
+
+	// IC15, IC10
+	CONNECTION(_V_Circle3, ic15,12)
+	CONNECTION(_V_Circle5, ic15,13)
+
+	CONNECTION(ic15,11, ic10,12)
+	CONNECTION(_0_AREAn, ic10,13)
+
+	// IC12 PR-140, enabled if IC10 is high
+	CONNECTION(ic10,11, ic12,18)
+	CONNECTION(ic10,11, ic12,19)
+	CONNECTION(GND, ic12,20)
+	CONNECTION(GND, ic12,21)
+	CONNECTION(ic23,8, ic12,8)
+	CONNECTION(ic23,6, ic12,7)
+	CONNECTION(ic23,11, ic12,6)
+	CONNECTION(ic23,3, ic12,5)
+	CONNECTION(ic21,8, ic12,4)
+	CONNECTION(_MH1, ic12,3)
+	CONNECTION(_MH2, ic12,2)
+	CONNECTION(_MH3, ic12,1)
+	CONNECTION(_MH4, ic12,23)
+
+	// IC17 PR-141, enabled if IC10 is low
+	CONNECTION(VCC, ic17,18)
+	CONNECTION(VCC, ic17,19)
+	CONNECTION(ic10,11, ic17,20)
+	CONNECTION(ic10,11, ic17,21)
+	CONNECTION(ic23,8, ic17,8)
+	CONNECTION(ic23,6, ic17,7)
+	CONNECTION(ic23,11, ic17,6)
+	CONNECTION(ic23,3, ic17,5)
+	CONNECTION(ic21,8, ic17,4)
+	CONNECTION(_MH1, ic17,3)
+	CONNECTION(_MH2, ic17,2)
+	CONNECTION(_MH3, ic17,1)
+	CONNECTION(_MH4, ic17,23)
+
+	// Both drive the same data lines
+	CHIP("IC12_17", PROM_BUS)
+	CONNECTION(ic12,9, "IC12_17",1)
+	CONNECTION(ic12,10, "IC12_17",2)
+	CONNECTION(ic12,11, "IC12_17",3)
+	CONNECTION(ic12,13, "IC12_17",4)
+	CONNECTION(ic12,14, "IC12_17",5)
+	CONNECTION(ic12,15, "IC12_17",6)
+	CONNECTION(ic12,16, "IC12_17",7)
+	CONNECTION(ic12,17, "IC12_17",8)
+	CONNECTION(ic17,9, "IC12_17",9)
+	CONNECTION(ic17,10, "IC12_17",10)
+	CONNECTION(ic17,11, "IC12_17",11)
+	CONNECTION(ic17,13, "IC12_17",12)
+	CONNECTION(ic17,14, "IC12_17",13)
+	CONNECTION(ic17,15, "IC12_17",14)
+	CONNECTION(ic17,16, "IC12_17",15)
+	CONNECTION(ic17,17, "IC12_17",16)
+
+	// IC22, IC11 '157
+	CONNECTION(_V_Circle4, ic22,1)
+
+	CONNECTION(_MH0, ic11,1)
+	CONNECTION(ic22,2, ic11,15)
+	CONNECTION("IC12_17",17, ic11,2)
+	CONNECTION("IC12_17",18, ic11,5)
+	CONNECTION("IC12_17",19, ic11,11)
+	CONNECTION("IC12_17",20, ic11,14)
+	CONNECTION("IC12_17",21, ic11,3)
+	CONNECTION("IC12_17",22, ic11,6)
+	CONNECTION("IC12_17",23, ic11,10)
+	CONNECTION("IC12_17",24, ic11,13)
+
+	// IC21, IC16
+	CONNECTION(_V_Circle4, ic21,1)
+	CONNECTION(ic26,8, ic21,2)
+	CONNECTION(_OTHER_CARn, ic21,13)
+
+	CONNECTION(ic21,12, ic16,9)
+	CONNECTION(_BRIDGE_AP, ic16,10)
+
+	// IC6 '42
+	CONNECTION(ic11,4, ic6,15)
+	CONNECTION(ic11,7, ic6,14)
+	CONNECTION(ic11,9, ic6,13)
+	CONNECTION(ic16,8, ic6,12)
+
+	// IC15, IC16
+	CONNECTION(_EXT_500, ic15,9)
+	CONNECTION(ic11,4, ic15,10)
+
+	CONNECTION(ic52,11, ic16,1)
+	CONNECTION(ic15,8, ic16,2)
+	CONNECTION(_V7n, ic16,12)
+	CONNECTION(ic15,8, ic16,13)
+
 	// Inputs left open in the schematic
 	//////////////////////////////////////////////////////////////////////////
 
@@ -1874,6 +2309,16 @@ static CIRCUIT_LAYOUT(board78)
 	LAZY_EVALUATION(ic113)
 	LAZY_EVALUATION(ic119)
 	LAZY_EVALUATION(ic120)
+	LAZY_EVALUATION_ENABLE(ic6, 12) // high if there is no bridge
+	LAZY_EVALUATION(ic11)
+	LAZY_EVALUATION(ic12)
+	LAZY_EVALUATION(ic17)
+	LAZY_EVALUATION(ic23)
+	LAZY_EVALUATION(ic29)
+	LAZY_EVALUATION(ic30)
+	LAZY_EVALUATION(ic50)
+	LAZY_EVALUATION(ic51)
+	LAZY_EVALUATION("IC12_17")
 
 	// Video mixer. Not IC14, it passes the 7MHz clock, where the cycle detection works well
 	LAZY_EVALUATION(ic1)
@@ -1883,10 +2328,10 @@ static CIRCUIT_LAYOUT(board78)
 	LAZY_EVALUATION(ic5)
 	LAZY_EVALUATION(ic7)
 	LAZY_EVALUATION(ic8)
-	LAZY_EVALUATION(ic9)
+	LAZY_EVALUATION_ENABLE(ic9, 2, 13) // low if there is no signal
 	LAZY_EVALUATION(ic10)
 	LAZY_EVALUATION(ic13)
-	LAZY_EVALUATION(ic15)
+	LAZY_EVALUATION_ENABLE(ic15, 9) // low if there is no extended play
 	LAZY_EVALUATION(ic19)
 	LAZY_EVALUATION(ic21)
 	LAZY_EVALUATION(ic22)
@@ -1894,8 +2339,8 @@ static CIRCUIT_LAYOUT(board78)
 	LAZY_EVALUATION(ic27)
 	LAZY_EVALUATION(ic33)
 	LAZY_EVALUATION(ic34)
-	LAZY_EVALUATION(ic44)
 	LAZY_EVALUATION(ic45)
+	LAZY_EVALUATION_ENABLE(ic56, 4, 10) // low outside of the dummy cars
 	LAZY_EVALUATION(ic58)
 	LAZY_EVALUATION(ic60)
 	LAZY_EVALUATION(ic66)

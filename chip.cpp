@@ -613,13 +613,15 @@ void Chip::update_inputs(uint32_t mask)
     e.g. PROMs and multiplexers for graphics that are only visible in parts of the screen.
     Only call this if ChipDesc::isCombinational.
 
+    enable_inputs: mask of inputs that should be used like an enable, see LAZY_EVALUATION_ENABLE
+
     - No cycle detection
     - If the chip has an input that can force a constant output (like /EN of a multiplexer),
       all other inputs are disconnected while it does.
     - If all outputs are disconnected, so are all inputs. When an output is connected again, it immediately
       has the correct value, changes that should still be delayed at that moment are not emulated.
 */
-void Chip::set_lazy()
+void Chip::set_lazy(uint32_t enable_inputs)
 {
     lazy = optimization_disabled = true;
 
@@ -635,6 +637,14 @@ void Chip::set_lazy()
                     seen |= 1 << ((type == SIMPLE_CHIP ? lut_data >> i : lut[i >> 5] >> (i & 0x1f)) & 1);
 
             if(seen == 3) continue;
+
+            if((enable_inputs >> pin) & 1)
+            {
+                enable_pin = pin;
+                enable_inactive = value;
+                return;
+            }
+            if(enable_inputs) continue;
 
             // Simple gates have several such inputs, not worth the effort
             if(enable_pin >= 0) { enable_pin = -1; return; }
@@ -658,6 +668,7 @@ void Chip::disconnect_inputs(uint32_t mask)
 
         disconnected |= 1u << i;
 
+        chip->unplugged |= input_links[i].mask;
         for(Cycle* c = chip->current_cycle; c; c = c->parent_cycle)
             c->active_outputs &= ~input_links[i].mask;
 
@@ -680,6 +691,7 @@ void Chip::connect_inputs(uint32_t mask)
 
         if(chip->dormant) chip->wake_lazy();
 
+        chip->unplugged &= ~input_links[i].mask;
         for(Cycle* c = chip->current_cycle; c; c = c->parent_cycle)
             c->active_outputs |= input_links[i].mask;
 
@@ -727,7 +739,7 @@ void Chip::wake_lazy()
 
     connect_inputs(~0u);
     output = evaluate();
-    if(is_disabled()) disconnect_inputs(((1u << input_links.size()) - 1) & ~(1u << enable_pin));
+    if(is_disabled()) disconnect_inputs(disabled_inputs());
 }
 
 LazyGroup::LazyGroup(const std::vector<Chip*>& c) : chips(c)
@@ -795,7 +807,7 @@ void Chip::update_inputs_lazy(int mask)
     else if(pending_event && new_out == output)
         pending_event = 0;
 
-    if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(((1u << input_links.size()) - 1) & ~(1u << enable_pin));
+    if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(disabled_inputs());
 }
 
 void Chip::update_inputs_simple(Chip* chip, int mask)
@@ -1668,7 +1680,7 @@ void Chip::deactivate_outputs()
     }
 
     current_cycle = this;
-    active_outputs = (1ull << output_links.size()) - 1;
+    active_outputs = ((1ull << output_links.size()) - 1) & ~unplugged;
 
     // If there is a pending event, add to output events
     if(pending_event && pending_event != circuit->global_time) // TODO: is skip when pending event == global_time accurate??? 
