@@ -140,7 +140,7 @@ public:
 
 
 Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc, const CircuitDesc* extra_desc, bool enable_debugger, const char* name) 
-    : settings(s), game_config(desc, name), input(i), video(v), global_time(0), queue_size(0)
+    : settings(s), game_config(desc, name), input(i), video(v), global_time(0), queue_size(0), queue(MIN_QUEUE_SIZE)
 {
     CircuitBuilder converter(this, chips);
 
@@ -592,13 +592,26 @@ uint64_t Circuit::queue_push(Chip* chip, uint64_t delay)
 {
     const uint64_t time = global_time + delay;
 
-    int i = queue_size++;
-    for(; i > 0 && queue[i - 1].time <= time; i--)
-        queue[i] = queue[i - 1];
+    if(queue_size == queue.size()) queue_cleanup();
 
-    queue[i] = QueueEntry(time, chip);
+    QueueEntry* const q = queue.data(); // the compiler doesn't know that it stays the same
+    int i = queue_size++;
+    for(; i > 0 && q[i - 1].time <= time; i--)
+        q[i] = q[i - 1];
+
+    q[i] = QueueEntry(time, chip);
 
 	return time;
+}
+
+// The queue is full. Cancelled events stay in the queue until their time has come, that can be thousands
+// if something retriggers a 74123 with a long pulse all the time. If there aren't many, the queue is too small.
+void Circuit::queue_cleanup()
+{
+    const auto end = std::remove_if(queue.begin(), queue.end(), [](const QueueEntry& e) { return e.time != e.chip->pending_event; });
+    queue_size = end - queue.begin();
+
+    if(queue_size > queue.size() / 2) queue.resize(queue.size() * 2);
 }
 
 void Circuit::run(int64_t run_time)
@@ -611,8 +624,9 @@ void Circuit::run(int64_t run_time)
 			return;
 		}
 
-        const QueueEntry event = queue[--queue_size];
-        if(queue_size) _mm_prefetch((const char*)&queue[queue_size - 1].chip->inputs, _MM_HINT_T0);
+        const QueueEntry* const q = &queue[--queue_size];
+        const QueueEntry event = *q;
+        if(queue_size) _mm_prefetch((const char*)&q[-1].chip->inputs, _MM_HINT_T0);
         run_time -= event.time - global_time;
         global_time = event.time;
 

@@ -13,7 +13,7 @@
 #include "chips/audio.h"
 #include "chips/input.h"
 
-#define MAX_QUEUE_SIZE 4096
+#define MIN_QUEUE_SIZE 256 // Initial size of the event queue
 
 struct CircuitDesc;
 
@@ -84,7 +84,7 @@ public:
     bool optimization_backoff = false; // see OPTIMIZATION_BACKOFF
 
     int queue_size;
-    QueueEntry queue[MAX_QUEUE_SIZE]; // TODO: Replace with vector?
+    std::vector<QueueEntry> queue;
 
     std::vector<std::unique_ptr<LazyGroup>> lazy_groups;
 
@@ -98,6 +98,7 @@ public:
     ~Circuit();
 
 	uint64_t queue_push(Chip* chip, uint64_t delay);
+	void queue_cleanup();
 	void run(int64_t time);
 
 	static const double timescale;

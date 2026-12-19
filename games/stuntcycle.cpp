@@ -1620,7 +1620,8 @@ CUSTOM_LOGIC( StuntCycleThrottleDesc::stuntcycle_throttle )
         Chip* c = chip->output_links[0].chip;
         uint64_t pend = c->pending_event;
         c->deactivate_outputs();
-        c->pending_event = pend;
+        if(c->pending_event != pend) // push it again, the old event may have been removed by Circuit::queue_cleanup
+            c->pending_event = pend ? c->circuit->queue_push(c, pend - c->circuit->global_time) : 0;
         c->state = ACTIVE;
         c->output_events.clear();
         c->activation_time = chip->circuit->global_time;
