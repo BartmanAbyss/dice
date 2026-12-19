@@ -198,6 +198,10 @@ template<> inline CircuitDescType CircuitDesc::GetType<TraceDesc>() { return TRA
 
 #define DISABLE_OPTIMIZATION(chip, pin) CircuitEntry("_DEOPTIMIZER", 1, chip, pin),
 #define OPTIMIZATION_HINT(chip, e, s) CircuitEntry(chip, e, s),
+#define LAZY_EVALUATION(chip) CircuitEntry(chip, 0, 0), // only for combinational chips, see Chip::set_lazy
+// For the whole circuit: search less often for cycles where that keeps failing.
+// Can be much faster or much slower, depending on the game.
+#define OPTIMIZATION_BACKOFF CircuitEntry("*", 0, 0),
 
 #define OHM( val ) double(val)
 #define K_OHM( val ) (double(val)*1e3)

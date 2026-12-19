@@ -80,6 +80,8 @@ public:
     Audio audio;
     RealTimeClock rtc;
    
+    bool optimization_backoff = false; // see OPTIMIZATION_BACKOFF
+
     int queue_size;
     QueueEntry queue[MAX_QUEUE_SIZE]; // TODO: Replace with vector?
 

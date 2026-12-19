@@ -172,6 +172,12 @@ struct ChipDesc
     constexpr ChipDesc set_debug(const ChipDebug* debug)
     { return ChipDesc(logic_func, custom_logic, output_delay, input_pins, event_pins, output_pin, prev_output_pin, debug); }
 
+    // Output depends only on the current inputs
+    bool isCombinational() const
+    {
+        return logic_func != NULL && event_pins[0] == 0 && prev_output_pin == 0;
+    }
+
     bool endOfDesc() const
     {
         return logic_func == NULL && custom_logic == NULL;

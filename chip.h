@@ -337,6 +337,17 @@ public:
     void* custom_data;
     bool custom_initialized = false;
     bool optimization_disabled;
+
+    // Back off from looking for cycles when that keeps failing, see update_inputs
+    unsigned check_skip = 0, check_backoff = 0;
+
+    // Lazy evaluation, see set_lazy
+    bool lazy = false;
+    bool dormant = false;           // No one is listening, output is not up to date
+    int enable_pin = -1;            // Index of the input that can force a constant output
+    int enable_inactive = 0;        // Value of that input that forces it
+    uint32_t disconnected = 0;      // Mask of inputs that are not up to date
+    uint64_t delivered = 0;         // While update_output is running: mask of output links that were already processed
 	
     // Begin new stuff
     ChipState state;
@@ -396,6 +407,13 @@ public:
     static int next_bit64(uint64_t x);
 
     static void update_inputs_simple(Chip* chip, int mask);
+
+    void set_lazy();
+    void update_inputs_lazy(int mask);
+    int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
+    bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }
+    void connect_inputs(uint32_t mask);
+    void disconnect_inputs(uint32_t mask);
 
     double analog_output;
 

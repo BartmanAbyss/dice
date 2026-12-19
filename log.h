@@ -7,6 +7,7 @@
 
 extern std::vector<std::string> log_lines;  // Your global log
 extern std::mutex log_mutex;
+inline size_t log_max_lines = 1000; // older lines are dropped
 
 template<typename... Args>
 void log_print(std::format_string<Args...> fmt, Args&&... args) {
@@ -16,7 +17,7 @@ void log_print(std::format_string<Args...> fmt, Args&&... args) {
 #endif
 	std::lock_guard<std::mutex> lock(log_mutex);
 	log_lines.push_back(std::move(msg));
-	if(log_lines.size() > 1000) {
+	if(log_lines.size() > log_max_lines) {
 		log_lines.erase(log_lines.begin());
 	}
 }

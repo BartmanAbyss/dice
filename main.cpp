@@ -519,6 +519,8 @@ int main(int argc, char** argv)
 	HeadlessOptions headless;
 	for(int i = 2; i < argc; i++)
 		headless.parse(argc, argv, i);
+	if(headless.enabled())
+		log_max_lines = SIZE_MAX; // keep everything for -log
 
 	// Setup SDL
 	// [If using SDL_MAIN_USE_CALLBACKS: all code below until the main loop starts would likely be your SDL_AppInit() function]

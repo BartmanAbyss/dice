@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <bit>
 
 #include "chip.h"
@@ -369,6 +370,11 @@ void Chip::update_inputs(uint32_t mask)
 		custom_update(this, mask);
 		return;
 	}
+    else if(lazy)
+    {
+        update_inputs_lazy(mask);
+        return;
+    }
     else if(optimization_disabled)
     {
         update_inputs_simple(this, mask);
@@ -526,11 +532,24 @@ void Chip::update_inputs(uint32_t mask)
     first_input_table_pos = input_event_table[inputs].begin();
     first_input_mask = active_inputs = (1 << input_links.size()) - 1;
 
-    // TODO: use empty check? sort of not needed
-    if(!input_events.empty() && activation_check(input_events.front().time, global_time) < global_time)
+    // The search for cycles is expensive. With OPTIMIZATION_BACKOFF, chips where it keeps failing
+    // don't try it on every event.
+    static constexpr unsigned MAX_SKIP = 15;
+    if(check_skip > 0)
     {
+        check_skip--;
+    }
+    // TODO: use empty check? sort of not needed
+    else if(!input_events.empty() && activation_check(input_events.front().time, global_time) < global_time)
+    {
+        check_backoff = 0;
         activate_inputs();
         return;
+    }
+    else if(circuit->optimization_backoff)
+    {
+        check_backoff = std::min(check_backoff * 2 + 1, MAX_SKIP);
+        check_skip = check_backoff;
     }
 
     if(!input_events.empty() && input_events.back().time == global_time)
@@ -580,6 +599,119 @@ void Chip::update_inputs(uint32_t mask)
 }
 
 #endif
+
+/*
+    Lazy evaluation, for combinational chips whose inputs change much more often than their output,
+    e.g. PROMs and multiplexers for graphics that are only visible in parts of the screen.
+    Only call this if ChipDesc::isCombinational.
+
+    - No cycle detection
+    - If the chip has an input that can force a constant output (like /EN of a multiplexer),
+      all other inputs are disconnected while it does.
+    - If all outputs are disconnected, so are all inputs. When an output is connected again, it immediately
+      has the correct value, changes that should still be delayed at that moment are not emulated.
+*/
+void Chip::set_lazy()
+{
+    lazy = optimization_disabled = true;
+
+    const int num_inputs = input_links.size();
+    if(num_inputs < 2) return;
+
+    for(int pin = 0; pin < num_inputs; pin++)
+        for(int value = 0; value < 2; value++)
+        {
+            int seen = 0; // bit 0: output can be 0, bit 1: output can be 1
+            for(uint32_t i = 0; i < (1u << num_inputs); i++)
+                if(((i >> pin) & 1) == value)
+                    seen |= 1 << ((type == SIMPLE_CHIP ? lut_data >> i : lut[i >> 5] >> (i & 0x1f)) & 1);
+
+            if(seen == 3) continue;
+
+            // Simple gates have several such inputs, not worth the effort
+            if(enable_pin >= 0) { enable_pin = -1; return; }
+            enable_pin = pin;
+            enable_inactive = value;
+        }
+}
+
+void Chip::disconnect_inputs(uint32_t mask)
+{
+    for(mask &= ~disconnected; mask; mask &= mask - 1)
+    {
+        const int i = std::countr_zero(mask);
+        Chip* chip = input_links[i].chip;
+
+        // Includes VCC & GND, which don't cause events
+        if(chip->type == CUSTOM_CHIP) continue;
+
+        // Connected to multiple inputs, not all of them can be disconnected
+        if(chip->output_links[next_bit64(input_links[i].mask)].mask != (1 << i)) continue;
+
+        disconnected |= 1u << i;
+
+        for(Cycle* c = chip->current_cycle; c; c = c->parent_cycle)
+            c->active_outputs &= ~input_links[i].mask;
+
+        if(chip->lazy && !chip->dormant && chip->active_outputs == 0)
+        {
+            chip->dormant = true;
+            chip->pending_event = 0;
+            chip->disconnect_inputs((1u << chip->input_links.size()) - 1);
+        }
+    }
+}
+
+void Chip::connect_inputs(uint32_t mask)
+{
+    mask &= disconnected;
+    disconnected &= ~mask;
+
+    for(; mask; mask &= mask - 1)
+    {
+        const int i = std::countr_zero(mask);
+        Chip* chip = input_links[i].chip;
+
+        if(chip->dormant)
+        {
+            chip->dormant = false;
+            chip->connect_inputs(~0u);
+            chip->output = chip->evaluate();
+            if(chip->is_disabled()) chip->disconnect_inputs(((1u << chip->input_links.size()) - 1) & ~(1u << chip->enable_pin));
+        }
+
+        for(Cycle* c = chip->current_cycle; c; c = c->parent_cycle)
+            c->active_outputs |= input_links[i].mask;
+
+        if(chip->state == ASLEEP) chip->wake_up();
+
+        // If the chip is changing its output right now, its output still has the old value.
+        // We will get that event, unless it was already our turn while we were disconnected.
+        int value = chip->output;
+        if(chip->delivered & input_links[i].mask) value ^= 1;
+
+        inputs = (inputs & ~(1 << i)) | (value << i);
+    }
+}
+
+void Chip::update_inputs_lazy(int mask)
+{
+    inputs ^= mask;
+
+    if(dormant) return; // some inputs can't be disconnected
+
+    const bool disabled = is_disabled();
+    if(!disabled && disconnected) connect_inputs(~0u);
+
+    const int new_out = evaluate();
+
+    if(new_out != output && pending_event == 0)
+        pending_event = circuit->queue_push(this, delay[output]);
+    else if(pending_event && new_out == output)
+        pending_event = 0;
+
+    if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(((1u << input_links.size()) - 1) & ~(1u << enable_pin));
+}
 
 void Chip::update_inputs_simple(Chip* chip, int mask)
 {
@@ -683,9 +815,11 @@ void Chip::update_output()
     {
         int i = Chip::next_bit64(current_cycle->active_outputs & mask);
         ChipLink* link = &output_links[i];
+        delivered |= 1ull << i;
         link->chip->update_inputs(link->mask);
         mask &= ~(1ull << i);
     }
+    delivered = 0;
 
 	output ^= 1;
 	pending_event = 0;

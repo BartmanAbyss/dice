@@ -218,7 +218,18 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
 
     for(const ChipDesc* d = chip_desc; !d->endOfDesc(); d++)
     {
-        chips.push_back(new Chip(queue_size, subcycle_size, circuit, d, custom));
+        if(queue_size != 0)
+            chips.push_back(new Chip(queue_size, subcycle_size, circuit, d, custom));
+        else if(d->isCombinational()) // LAZY_EVALUATION, doesn't need a history
+        {
+            chips.push_back(new Chip(1, 64, circuit, d, custom));
+            chips.back()->set_lazy();
+        }
+        else
+        {
+            log_print("WARNING: Ignoring LAZY_EVALUATION for {}.{}, its output doesn't only depend on its inputs", name, d->output_pin);
+            chips.push_back(new Chip(EVENT_QUEUE_SIZE, SUBCYCLE_SIZE, circuit, d, custom));
+        }
 #ifdef _DEBUG
         chips.back()->name = name;
 #endif
@@ -324,9 +335,11 @@ void CircuitBuilder::createChips(std::string prefix, const CircuitDesc* desc)
     std::map<std::string, OptimizationHintDesc> hint_list;
     for(const OptimizationHintDesc& hint : desc->get_hints())
     {
-        log_print("Hinting {}", hint.chip);
+        if(hint.queue_size) log_print("Hinting {}", hint.chip);
         hint_list[hint.chip] = hint;
     }
+
+    if(hint_list.count("*")) circuit->optimization_backoff = true;
 
     // Find and construct all chips
     //std::map<const ChipDesc*, Chip*> desc_map; // Doesn't work with custom chips, TODO: fix

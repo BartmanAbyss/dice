@@ -706,7 +706,7 @@ static CIRCUIT_LAYOUT(board78)
 	//////////////////////////////////////////////////////////////////////////
 
 	NET(_14MHZ        ,B78"CRYSTAL", 1)
-	NET(_7MHZ         ,B78 ic117,6)
+	NET(_7MHZ         ,B78 ic109,6) // ic117,6 is the same signal for the other boards
 	NET(_H0           ,B78 ic108,14)
 	NET(_H1           ,B78 ic108,13)
 	NET(_H2           ,B78 ic108,12)
@@ -1485,9 +1485,9 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic92,12, ic99,5)
 	CONNECTION(ic67,4, ic99,4)
 	CONNECTION(_MH1, ic99,3)
-	CONNECTION(_MH3, ic99,2)
-	CONNECTION(_MH4, ic99,1)
-	CONNECTION(ic110,8, ic99,23)
+	CONNECTION(_MH2, ic99,2)
+	CONNECTION(_MH3, ic99,1)
+	CONNECTION(_MH4, ic99,23)
 
 	// IC98 '157
 	CONNECTION(_MH0, ic98,1)
@@ -1856,6 +1856,51 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(VCC, ic74,4) // 7474
 	CONNECTION(VCC, ic79,1) // 74174
 	CONNECTION(GND, ic20,15) // /EN
+
+	// Performance
+	//////////////////////////////////////////////////////////////////////////
+
+	OPTIMIZATION_BACKOFF
+
+	// Graphics PROMs and their multiplexers
+	LAZY_EVALUATION(ic63)
+	LAZY_EVALUATION(ic64)
+	LAZY_EVALUATION(ic97)
+	LAZY_EVALUATION(ic98)
+	LAZY_EVALUATION(ic99)
+	LAZY_EVALUATION(ic105)
+	LAZY_EVALUATION(ic106)
+	LAZY_EVALUATION(ic112)
+	LAZY_EVALUATION(ic113)
+	LAZY_EVALUATION(ic119)
+	LAZY_EVALUATION(ic120)
+
+	// Video mixer. Not IC14, it passes the 7MHz clock, where the cycle detection works well
+	LAZY_EVALUATION(ic1)
+	LAZY_EVALUATION(ic2)
+	LAZY_EVALUATION(ic3)
+	LAZY_EVALUATION(ic4)
+	LAZY_EVALUATION(ic5)
+	LAZY_EVALUATION(ic7)
+	LAZY_EVALUATION(ic8)
+	LAZY_EVALUATION(ic9)
+	LAZY_EVALUATION(ic10)
+	LAZY_EVALUATION(ic13)
+	LAZY_EVALUATION(ic15)
+	LAZY_EVALUATION(ic19)
+	LAZY_EVALUATION(ic21)
+	LAZY_EVALUATION(ic22)
+	LAZY_EVALUATION(ic26)
+	LAZY_EVALUATION(ic27)
+	LAZY_EVALUATION(ic33)
+	LAZY_EVALUATION(ic34)
+	LAZY_EVALUATION(ic44)
+	LAZY_EVALUATION(ic45)
+	LAZY_EVALUATION(ic58)
+	LAZY_EVALUATION(ic60)
+	LAZY_EVALUATION(ic66)
+	LAZY_EVALUATION(ic70)
+	LAZY_EVALUATION(ic72)
 CIRCUIT_LAYOUT_END
 
 #pragma endregion
@@ -1873,6 +1918,7 @@ CIRCUIT_LAYOUT( monacogp )
 	// Helper gates, not on the boards
 	CHIP("XF", 7404)
 	CHIP("XG", 7432)
+	LAZY_EVALUATION("XF")
 	CONNECTION(_VSYNCn, "XF",1)
 	CONNECTION(_HSYNCn, "XF",3)
 	CONNECTION(B78 ic1,6, "XF",5)
