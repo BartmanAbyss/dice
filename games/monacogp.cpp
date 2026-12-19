@@ -25,7 +25,7 @@ static CHIP_DESC(PULSE_FILTER) = {
 	CHIP_DESC_END
 };
 
-// Not on the boards: data bus shared by two PROMs (IC12, IC17), only one of them is enabled at a time.
+// Not on the boards: data bus shared by two PROMs (B78 IC12, IC17), only one of them is enabled at a time.
 // Inputs: 1-8 and 9-16, outputs: 17-24
 template<int BIT> static CHIP_LOGIC(PROM_BUS) { pin[17 + BIT] = pin[1 + BIT] & pin[9 + BIT]; }
 static CHIP_DESC(PROM_BUS) = {
@@ -74,10 +74,12 @@ static Mono74123Desc b77_ic1_desc(K_OHM(47), U_FARAD(4.7), K_OHM(47), U_FARAD(4.
 static Mono74123Desc b77_ic43_desc(K_OHM(47), U_FARAD(10), K_OHM(47), U_FARAD(15)); // R11, C20, R10, C18
 // C19 is 470 uF, but then the game ignores coins for 6 seconds after each start
 static Mono74123Desc b77_ic38_desc(K_OHM(47), U_FARAD(4.7), K_OHM(47), U_FARAD(0.1)); // R9, C19, R8, C15
+static Mono74123Desc b77_ic119_desc(K_OHM(47), U_FARAD(10), K_OHM(47), U_FARAD(10)); // R19, C33, R16, C30
 static Mono74123Desc b77_ic49_desc(K_OHM(47), U_FARAD(100), K_OHM(47), U_FARAD(22)); // R13, C24, R12, C21
 
 static CapacitorDesc b77_power_desc(N_FARAD(10)); // not on the board: the supply voltage rises after power on, about 1 us
-static CapacitorDesc b77_470p_desc(P_FARAD(470)); // C3, C17, swallow glitches
+static CapacitorDesc b77_470p_desc(P_FARAD(470)); // C3, C17, C23, C26, C39, swallow glitches
+static CapacitorDesc b77_c40_desc(P_FARAD(680));
 static CapacitorDesc b77_c16_desc(P_FARAD(330));
 static CapacitorDesc b77_c10_desc(U_FARAD(0.1), 560 + 100); // RA1 + RA2
 static CapacitorDesc b77_c14_desc(U_FARAD(47), 560 + 100); // charged through RA1 + RA2
@@ -421,21 +423,21 @@ INPUT_DESC_END
 #define _ACCIn        "/ACCI"
 
 // G
-#define _PLAYER       GND // TODO
-#define _SP_DOWN      GND // TODO
-#define _SP_DOWNn     VCC // TODO
-#define _SCORE_STn    VCC // TODO
-#define _ACCI_STn     VCC // TODO
-#define _ACCI_PULSEn  VCC // TODO
-#define _LIGHTn       VCC // TODO
-#define _PLAYERn      VCC // TODO
-#define _PLAYER_BLn   VCC // TODO
-#define _PLAYER_BODYn VCC // TODO
-#define _PLAYER_TIARn VCC // TODO
-#define _SPLAYn       VCC // TODO
-#define _EXPLO_Yn     VCC // TODO
-#define _EXPLO_Rn     VCC // TODO
-#define _EXPLO_AREAn  VCC // TODO
+#define _LIGHTn       "/LIGHT"
+#define _PLAYERn      "/PLAYER"
+#define _PLAYER_BLn   "/PLAYER_BL"
+#define _PLAYER_BODYn "/PLAYER_BODY"
+#define _PLAYER_TIARn "/PLAYER_TIAR"
+#define _SPLAYn       "/SPLAY"
+#define _EXPLO_Yn     "/EXPLO_Y"
+#define _EXPLO_Rn     "/EXPLO_R"
+#define _EXPLO_AREAn  "/EXPLO_AREA"
+#define _PLAYER       "PLAYER"
+#define _SP_DOWN      "SP_DOWN"
+#define _SP_DOWNn     "/SP_DOWN"
+#define _SCORE_STn    "/SCORE_ST"
+#define _ACCI_STn     "/ACCI_ST"
+#define _ACCI_PULSEn  "/ACCI_PULSE"
 
 // H
 #define _VS2          "VS2"
@@ -622,7 +624,7 @@ static CIRCUIT_LAYOUT(board77)
 	CHIP(ic116, 74161)
 	CHIP(ic117, 74161)
 	CHIP(ic118, 74157)
-	CHIP(ic119, 74123)
+	CHIP(ic119, 74123, &b77_ic119_desc)
 
 	CHIP(ic120, 74123)
 	CHIP(ic121, 74123)
@@ -1296,6 +1298,403 @@ static CIRCUIT_LAYOUT(board77)
 	CONNECTION(ic8,8, ic13,11) // /SCORE CP (I)
 	CONNECTION(ic16,11, ic13,13)// /S-ACCI (S)
 
+	// Page 33: G - Player Car, Headlights, Explosion, Splash
+	//////////////////////////////////////////////////////////////////////////
+
+	CHIP("IC77_84", PROM_BUS)
+	CHIP("IC91_98", PROM_BUS)
+	CHIP("IC77_98", PROM_BUS)
+	CHIP("C23", CAPACITOR, &b77_470p_desc)
+	CHIP("C40", CAPACITOR, &b77_c40_desc)
+	CHIP("C26", CAPACITOR, &b77_470p_desc)
+	CHIP("C39", CAPACITOR, &b77_470p_desc)
+
+	NET(_LIGHTn      , B77 ic51,9)
+	NET(_PLAYERn     , B77 ic61,10)
+	NET(_PLAYER_BLn  , B77 ic83,4)
+	NET(_PLAYER_BODYn, B77 ic83,2)
+	NET(_PLAYER_TIARn, B77 ic83,3)
+	NET(_SPLAYn      , B77 ic70,6)
+	NET(_EXPLO_Yn    , B77 ic56,3)
+	NET(_EXPLO_Rn    , B77 ic62,11)
+	NET(_EXPLO_AREAn , B77 ic64,6)
+	NET(_PLAYER      , B77 ic44,10)
+	NET(_SP_DOWN     , B77 ic119,5)
+	NET(_SP_DOWNn    , B77 ic72,1)
+	NET(_SCORE_STn   , B77 ic119,4)
+	NET(_ACCI_STn    , B77 ic51,7)
+	NET(_ACCI_PULSEn , B77 ic45,6)
+
+	// Line counter of the player car (VC), stops at 128
+	// IC63
+	CONNECTION(_HSn, ic63,5)
+	CONNECTION(ic54,8, ic63,6)
+
+	// IC54 '393
+	CONNECTION(_PL_V_ST, "C40",1)
+	CONNECTION(ic63,4, ic54,1)
+	CONNECTION("C40",2, ic54,2)
+	CONNECTION(ic54,6, ic54,13)
+	CONNECTION("C40",2, ic54,12)
+
+	// Pixel counter of the player car (HC), stops at 160
+	// IC63, IC34
+	CONNECTION(_7MHZ_M, ic63,3)
+	CONNECTION(ic34,11, ic63,2)
+	CONNECTION(ic52,10, ic34,13)
+	CONNECTION(ic52,8, ic34,12)
+
+	// IC52 '393. Without C23, the car jumps down when it reaches the top position
+	CONNECTION(_PL_H_ST, "C23",1)
+	CONNECTION(ic63,1, ic52,1)
+	CONNECTION("C23",2, ic52,2)
+	CONNECTION(ic52,6, ic52,13)
+	CONNECTION("C23",2, ic52,12)
+
+	// Window of the player car: VC 48-79, HC 128-159
+	// IC48, IC46, IC45, IC51
+	CONNECTION(ic54,9, ic48,1)
+	CONNECTION(ic54,11, ic48,2)
+	CONNECTION(ic54,9, ic46,3)
+	CONNECTION(ic46,4, ic45,1)
+	CONNECTION(ic54,10, ic45,2)
+	CONNECTION(ic54,11, ic45,13)
+	CONNECTION(ic48,3, ic51,1)
+	CONNECTION(ic45,12, ic51,2)
+	CONNECTION(ic45,12, ic51,3)
+
+	// IC46, IC57. The sheet labels pin 5 as 3
+	CONNECTION(ic52,8, ic46,5)
+	CONNECTION(_COININn, ic57,1)
+	CONNECTION(ic46,6, ic57,2)
+	CONNECTION(ic52,10, ic57,4)
+	CONNECTION(ic52,9, ic57,5)
+
+	// IC56, IC62
+	CONNECTION(ic51,4, ic56,4)
+	CONNECTION(ic57,6, ic56,5)
+	CONNECTION(ic56,6, ic62,9)
+	CONNECTION(_EXPLO_ST, ic62,10)
+
+	// IC77 PR-127: straight
+	CONNECTION(ic54,3, ic77,8)
+	CONNECTION(ic54,4, ic77,7)
+	CONNECTION(ic54,5, ic77,6)
+	CONNECTION(ic54,6, ic77,5)
+	CONNECTION(ic54,11, ic77,4)
+	CONNECTION(ic52,5, ic77,3)
+	CONNECTION(ic52,6, ic77,2)
+	CONNECTION(ic52,11, ic77,1)
+	CONNECTION(_VS4, ic77,23)
+	CONNECTION(GND, ic77,20)
+	CONNECTION(GND, ic77,21)
+	CONNECTION(ic66,3, ic77,18)
+	CONNECTION(ic66,3, ic77,19)
+
+	// IC84 PR-128: sliding
+	CONNECTION(ic54,3, ic84,8)
+	CONNECTION(ic54,4, ic84,7)
+	CONNECTION(ic54,5, ic84,6)
+	CONNECTION(ic54,6, ic84,5)
+	CONNECTION(ic54,11, ic84,4)
+	CONNECTION(ic52,5, ic84,3)
+	CONNECTION(ic52,6, ic84,2)
+	CONNECTION(ic52,11, ic84,1)
+	CONNECTION(_VS8, ic84,23)
+	CONNECTION(ic72,1, ic84,20)
+	CONNECTION(ic72,1, ic84,21)
+	CONNECTION(_EXPLO_STn, ic84,18)
+	CONNECTION(_EXPLO_STn, ic84,19)
+
+	// IC95, IC73
+	CONNECTION(_VS16, ic95,4)
+	CONNECTION(_ACCIn, ic95,5)
+	CONNECTION(_ACCIn, ic95,9)
+	CONNECTION(ic73,10, ic95,10)
+	CONNECTION(_VS16, ic73,11)
+
+	// IC91, IC98 PR-129, PR-130: spinning after an accident
+	CONNECTION(ic54,3, ic91,8)
+	CONNECTION(ic54,4, ic91,7)
+	CONNECTION(ic54,5, ic91,6)
+	CONNECTION(ic54,6, ic91,5)
+	CONNECTION(ic54,11, ic91,4)
+	CONNECTION(ic52,5, ic91,3)
+	CONNECTION(ic52,6, ic91,2)
+	CONNECTION(ic52,11, ic91,1)
+	CONNECTION(_VS8, ic91,23)
+	CONNECTION(ic95,6, ic91,20)
+	CONNECTION(ic95,6, ic91,21)
+	CONNECTION(_EXPLO_STn, ic91,18)
+	CONNECTION(_EXPLO_STn, ic91,19)
+
+	CONNECTION(ic54,3, ic98,8)
+	CONNECTION(ic54,4, ic98,7)
+	CONNECTION(ic54,5, ic98,6)
+	CONNECTION(ic54,6, ic98,5)
+	CONNECTION(ic54,11, ic98,4)
+	CONNECTION(ic52,5, ic98,3)
+	CONNECTION(ic52,6, ic98,2)
+	CONNECTION(ic52,11, ic98,1)
+	CONNECTION(_VS8, ic98,23)
+	CONNECTION(ic95,8, ic98,20)
+	CONNECTION(ic95,8, ic98,21)
+	CONNECTION(_EXPLO_STn, ic98,18)
+	CONNECTION(_EXPLO_STn, ic98,19)
+
+	// Data bus
+	CONNECTION(ic77,9, "IC77_84",1)
+	CONNECTION(ic77,10, "IC77_84",2)
+	CONNECTION(ic77,11, "IC77_84",3)
+	CONNECTION(ic77,13, "IC77_84",4)
+	CONNECTION(ic77,14, "IC77_84",5)
+	CONNECTION(ic77,15, "IC77_84",6)
+	CONNECTION(ic77,16, "IC77_84",7)
+	CONNECTION(ic77,17, "IC77_84",8)
+	CONNECTION(ic84,9, "IC77_84",9)
+	CONNECTION(ic84,10, "IC77_84",10)
+	CONNECTION(ic84,11, "IC77_84",11)
+	CONNECTION(ic84,13, "IC77_84",12)
+	CONNECTION(ic84,14, "IC77_84",13)
+	CONNECTION(ic84,15, "IC77_84",14)
+	CONNECTION(ic84,16, "IC77_84",15)
+	CONNECTION(ic84,17, "IC77_84",16)
+	CONNECTION(ic91,9, "IC91_98",1)
+	CONNECTION(ic91,10, "IC91_98",2)
+	CONNECTION(ic91,11, "IC91_98",3)
+	CONNECTION(ic91,13, "IC91_98",4)
+	CONNECTION(ic91,14, "IC91_98",5)
+	CONNECTION(ic91,15, "IC91_98",6)
+	CONNECTION(ic91,16, "IC91_98",7)
+	CONNECTION(ic91,17, "IC91_98",8)
+	CONNECTION(ic98,9, "IC91_98",9)
+	CONNECTION(ic98,10, "IC91_98",10)
+	CONNECTION(ic98,11, "IC91_98",11)
+	CONNECTION(ic98,13, "IC91_98",12)
+	CONNECTION(ic98,14, "IC91_98",13)
+	CONNECTION(ic98,15, "IC91_98",14)
+	CONNECTION(ic98,16, "IC91_98",15)
+	CONNECTION(ic98,17, "IC91_98",16)
+	CONNECTION("IC77_84",17, "IC77_98",1)
+	CONNECTION("IC77_84",18, "IC77_98",2)
+	CONNECTION("IC77_84",19, "IC77_98",3)
+	CONNECTION("IC77_84",20, "IC77_98",4)
+	CONNECTION("IC77_84",21, "IC77_98",5)
+	CONNECTION("IC77_84",22, "IC77_98",6)
+	CONNECTION("IC77_84",23, "IC77_98",7)
+	CONNECTION("IC77_84",24, "IC77_98",8)
+	CONNECTION("IC91_98",17, "IC77_98",9)
+	CONNECTION("IC91_98",18, "IC77_98",10)
+	CONNECTION("IC91_98",19, "IC77_98",11)
+	CONNECTION("IC91_98",20, "IC77_98",12)
+	CONNECTION("IC91_98",21, "IC77_98",13)
+	CONNECTION("IC91_98",22, "IC77_98",14)
+	CONNECTION("IC91_98",23, "IC77_98",15)
+	CONNECTION("IC91_98",24, "IC77_98",16)
+
+	// IC76 '153
+	CONNECTION(ic52,3, ic76,14)
+	CONNECTION(ic52,4, ic76,2)
+	CONNECTION(ic62,8, ic76,1)
+	CONNECTION(ic62,8, ic76,15)
+	CONNECTION("IC77_98",17, ic76,6)
+	CONNECTION("IC77_98",18, ic76,5)
+	CONNECTION("IC77_98",19, ic76,4)
+	CONNECTION("IC77_98",20, ic76,3)
+	CONNECTION("IC77_98",21, ic76,10)
+	CONNECTION("IC77_98",22, ic76,11)
+	CONNECTION("IC77_98",23, ic76,12)
+	CONNECTION("IC77_98",24, ic76,13)
+
+	// IC83 '42, IC61, IC44
+	CONNECTION(ic76,7, ic83,15)
+	CONNECTION(ic76,9, ic83,14)
+	CONNECTION(ic62,8, ic83,13)
+	CONNECTION(ic62,8, ic83,12)
+	CONNECTION(ic76,9, ic61,9)
+	CONNECTION(ic76,7, ic61,8)
+	CONNECTION(ic83,2, ic44,11)
+
+	// Gravel and oil: the car slides for a moment
+	// IC66, IC68
+	CONNECTION(_GRAVELn, ic66,12)
+	CONNECTION(_SLIDEn, ic66,13)
+	CONNECTION(_EXPLO_STn, ic68,1)
+	CONNECTION(ic83,2, ic68,2)
+
+	// IC119 '123 (the half with pins 1-4 is labeled 19 on the sheet)
+	CONNECTION(_SLIDEn, ic119,1)
+	CONNECTION(ic68,3, ic119,2)
+	CONNECTION(VCC, ic119,3)
+	CONNECTION(ic66,11, ic119,9)
+	CONNECTION(ic68,3, ic119,10)
+	CONNECTION(ic51,7, ic119,11)
+
+	// IC51
+	CONNECTION(_HOME_POSn, ic51,5)
+	CONNECTION(ic119,13, ic51,6)
+
+	// IC62, IC39 '393, IC45 (labeled 38 and 80 on the sheet): only count in extended play while /ACCI.ST is low
+	CONNECTION(ic51,7, ic62,4)
+	CONNECTION(_EXTENDn, ic62,5)
+	CONNECTION(_VS32, ic39,13)
+	CONNECTION(ic62,6, ic39,12)
+	CONNECTION(ic39,10, ic45,3)
+	CONNECTION(ic39,9, ic45,4)
+	CONNECTION(ic39,8, ic45,5)
+
+	// IC72, IC66
+	CONNECTION(ic39,8, ic72,3)
+	CONNECTION(ic119,5, ic72,2)
+	CONNECTION(_ACCIn, ic66,1)
+	CONNECTION(ic119,12, ic66,2)
+
+	// Headlights in tunnels. The PROM has the first and the last pixel for each line
+	// IC57, IC46
+	CONNECTION(ic52,10, ic57,12)
+	CONNECTION(ic52,9, ic57,10)
+	CONNECTION(ic52,8, ic57,9)
+	CONNECTION(_TUNNELn, ic57,13)
+	CONNECTION(ic57,8, ic46,9)
+	CONNECTION(ic54,8, ic46,11)
+
+	// IC59 PR-125
+	CONNECTION(ic54,3, ic59,8)
+	CONNECTION(ic54,4, ic59,7)
+	CONNECTION(ic54,5, ic59,6)
+	CONNECTION(ic54,6, ic59,5)
+	CONNECTION(ic54,11, ic59,4)
+	CONNECTION(ic54,10, ic59,3)
+	CONNECTION(ic54,9, ic59,2)
+	CONNECTION(ic46,8, ic59,1)
+	CONNECTION(GND, ic59,23)
+	CONNECTION(GND, ic59,20)
+	CONNECTION(GND, ic59,21)
+	CONNECTION(_ACCIn, ic59,18)
+	CONNECTION(_ACCIn, ic59,19)
+
+	// IC53, IC58 '85
+	CONNECTION(ic52,3, ic53,10)
+	CONNECTION(ic52,4, ic53,12)
+	CONNECTION(ic52,5, ic53,13)
+	CONNECTION(ic52,6, ic53,15)
+	CONNECTION(ic59,9, ic53,9)
+	CONNECTION(ic59,10, ic53,11)
+	CONNECTION(ic59,11, ic53,14)
+	CONNECTION(ic59,13, ic53,1)
+	CONNECTION(VCC, ic53,2)
+	CONNECTION(ic46,10, ic53,3)
+	CONNECTION(VCC, ic53,4)
+
+	CONNECTION(ic52,11, ic58,10)
+	CONNECTION(ic52,10, ic58,12)
+	CONNECTION(ic52,9, ic58,13)
+	CONNECTION(ic52,8, ic58,15)
+	CONNECTION(ic59,14, ic58,9)
+	CONNECTION(ic59,15, ic58,11)
+	CONNECTION(ic59,16, ic58,14)
+	CONNECTION(ic59,17, ic58,1)
+	CONNECTION(VCC, ic58,2)
+	CONNECTION(ic53,6, ic58,3)
+	CONNECTION(VCC, ic58,4)
+
+	// IC56, IC51
+	CONNECTION(ic58,6, "C26",1)
+	CONNECTION(ic46,8, ic56,13)
+	CONNECTION("C26",2, ic56,12)
+	CONNECTION("C26",2, ic56,10)
+	CONNECTION(ic57,8, ic56,9)
+	CONNECTION(ic56,8, "C39",1)
+	CONNECTION(ic66,3, ic51,11)
+	CONNECTION(ic56,11, ic51,12)
+	CONNECTION("C39",2, ic51,10)
+
+	// Explosion
+	// IC74, IC44
+	CONNECTION(ic56,6, ic74,5)
+	CONNECTION(_EXPLO_SEL_D, ic74,4)
+	CONNECTION(_EXPLO_STn, ic74,3)
+	CONNECTION(ic74,6, ic44,3)
+
+	// IC65 PR-126
+	CONNECTION(ic54,3, ic65,8)
+	CONNECTION(ic54,4, ic65,7)
+	CONNECTION(ic54,5, ic65,6)
+	CONNECTION(ic54,6, ic65,5)
+	CONNECTION(ic54,11, ic65,4)
+	CONNECTION(ic52,6, ic65,3)
+	CONNECTION(ic52,11, ic65,2)
+	CONNECTION(_EXPLO_SEL_A, ic65,1)
+	CONNECTION(_EXPLO_SEL_B, ic65,23)
+	CONNECTION(GND, ic65,20)
+	CONNECTION(GND, ic65,21)
+	CONNECTION(_EXPLO_ST, ic65,18)
+	CONNECTION(_EXPLO_ST, ic65,19)
+
+	// IC64 '151
+	CONNECTION(ic52,3, ic64,11)
+	CONNECTION(ic52,4, ic64,10)
+	CONNECTION(ic52,5, ic64,9)
+	CONNECTION(ic65,9, ic64,4)
+	CONNECTION(ic65,10, ic64,3)
+	CONNECTION(ic65,11, ic64,2)
+	CONNECTION(ic65,13, ic64,1)
+	CONNECTION(ic65,14, ic64,15)
+	CONNECTION(ic65,15, ic64,14)
+	CONNECTION(ic65,16, ic64,13)
+	CONNECTION(ic65,17, ic64,12)
+	CONNECTION(ic44,4, ic64,7)
+
+	// IC63, IC56, IC62: yellow or red
+	CONNECTION(_EXPLO_SEL_A, ic63,9)
+	CONNECTION(_EXPLO_SEL_C, ic63,8)
+	CONNECTION(ic63,10, ic56,1)
+	CONNECTION(ic64,5, ic56,2)
+	CONNECTION(ic64,6, ic62,12)
+	CONNECTION(ic63,10, ic62,13)
+
+	// Splash on both sides of the car
+	// IC48, IC46 (labeled 44 on the sheet), IC51, IC45
+	CONNECTION(ic54,11, ic48,12)
+	CONNECTION(ic54,10, ic48,13)
+	CONNECTION(ic54,10, ic46,13)
+	CONNECTION(ic54,11, ic48,4)
+	CONNECTION(ic46,12, ic48,5)
+	CONNECTION(ic48,11, ic51,14)
+	CONNECTION(ic48,6, ic51,15)
+	CONNECTION(ic57,6, ic45,9)
+	CONNECTION(ic51,13, ic45,10)
+	CONNECTION(_SPLAY_B, ic45,11)
+
+	// IC71 PR-131
+	CONNECTION(ic54,3, ic71,8)
+	CONNECTION(ic54,4, ic71,7)
+	CONNECTION(ic54,5, ic71,6)
+	CONNECTION(ic54,6, ic71,5)
+	CONNECTION(ic54,11, ic71,4)
+	CONNECTION(ic52,6, ic71,3)
+	CONNECTION(ic52,11, ic71,2)
+	CONNECTION(_SPLAY_An, ic71,1)
+	CONNECTION(ic54,9, ic71,23)
+	CONNECTION(GND, ic71,20)
+	CONNECTION(GND, ic71,21)
+	CONNECTION(VCC, ic71,18)
+	CONNECTION(VCC, ic71,19)
+
+	// IC70 '151
+	CONNECTION(ic52,3, ic70,11)
+	CONNECTION(ic52,4, ic70,10)
+	CONNECTION(ic52,5, ic70,9)
+	CONNECTION(ic71,9, ic70,4)
+	CONNECTION(ic71,10, ic70,3)
+	CONNECTION(ic71,11, ic70,2)
+	CONNECTION(ic71,13, ic70,1)
+	CONNECTION(ic71,14, ic70,15)
+	CONNECTION(ic71,15, ic70,14)
+	CONNECTION(ic71,16, ic70,13)
+	CONNECTION(ic71,17, ic70,12)
+	CONNECTION(ic45,8, ic70,7)
+
 	// Page 34: H - Other Car Output & Control
 	//////////////////////////////////////////////////////////////////////////
 
@@ -1319,6 +1718,28 @@ static CIRCUIT_LAYOUT(board77)
 	CONNECTION(ic79,8, ic78,1)
 	CONNECTION(ic78,6, ic78,13)
 
+	// Performance
+	//////////////////////////////////////////////////////////////////////////
+
+	LAZY_EVALUATION_ENABLE(ic119, 2, 10) // low outside of the car
+
+	// Graphics PROMs and their multiplexers. Not the comparators for the position of the car (IC17, IC18, IC41, IC42),
+	// they clear counters and cost twice as much when lazy
+	LAZY_EVALUATION(ic59)
+	LAZY_EVALUATION(ic65)
+	LAZY_EVALUATION(ic71)
+	LAZY_EVALUATION(ic77)
+	LAZY_EVALUATION(ic84)
+	LAZY_EVALUATION(ic91)
+	LAZY_EVALUATION(ic98)
+	LAZY_EVALUATION("IC77_84")
+	LAZY_EVALUATION("IC91_98")
+	LAZY_EVALUATION("IC77_98")
+	LAZY_EVALUATION(ic76)
+	LAZY_EVALUATION(ic83)
+	LAZY_EVALUATION(ic61)
+	LAZY_EVALUATION(ic64)
+	LAZY_EVALUATION(ic70)
 CIRCUIT_LAYOUT_END
 
 #pragma endregion
@@ -3104,7 +3525,7 @@ static CIRCUIT_LAYOUT(board78)
 
 	// Video mixer. Not IC14, it passes the 7MHz clock, where the cycle detection works well
 	LAZY_EVALUATION(ic1)
-	LAZY_EVALUATION(ic2)
+	LAZY_EVALUATION_ENABLE(ic2, 5) // low where the picture is black, e.g. in a tunnel
 	LAZY_EVALUATION(ic3)
 	LAZY_EVALUATION(ic4)
 	LAZY_EVALUATION(ic5)
@@ -3115,6 +3536,7 @@ static CIRCUIT_LAYOUT(board78)
 	LAZY_EVALUATION(ic13)
 	LAZY_EVALUATION_ENABLE(ic15, 9) // low if there is no extended play
 	LAZY_EVALUATION(ic19)
+	LAZY_EVALUATION_ENABLE(ic20, 1) // selects the colors for extended play, only those need the 7MHz pattern from IC14
 	LAZY_EVALUATION(ic21)
 	LAZY_EVALUATION(ic22)
 	LAZY_EVALUATION(ic26)

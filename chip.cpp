@@ -617,7 +617,8 @@ void Chip::update_inputs(uint32_t mask)
 
     - No cycle detection
     - If the chip has an input that can force a constant output (like /EN of a multiplexer),
-      all other inputs are disconnected while it does.
+      all other inputs are disconnected while it does. With LAZY_EVALUATION_ENABLE, it's enough if the input
+      makes some others irrelevant (like a high input of a priority encoder).
     - If all outputs are disconnected, so are all inputs. When an output is connected again, it immediately
       has the correct value, changes that should still be delayed at that moment are not emulated.
 */
@@ -628,29 +629,50 @@ void Chip::set_lazy(uint32_t enable_inputs)
     const int num_inputs = input_links.size();
     if(num_inputs < 2) return;
 
+    const uint32_t all_inputs = (1u << num_inputs) - 1;
+
     for(int pin = 0; pin < num_inputs; pin++)
+    {
+        if(enable_inputs && !((enable_inputs >> pin) & 1)) continue;
+
         for(int value = 0; value < 2; value++)
         {
-            int seen = 0; // bit 0: output can be 0, bit 1: output can be 1
-            for(uint32_t i = 0; i < (1u << num_inputs); i++)
-                if(((i >> pin) & 1) == value)
-                    seen |= 1 << ((type == SIMPLE_CHIP ? lut_data >> i : lut[i >> 5] >> (i & 0x1f)) & 1);
-
-            if(seen == 3) continue;
-
-            if((enable_inputs >> pin) & 1)
+            const uint32_t irrelevant = find_irrelevant_inputs(pin, value);
+            if(enable_inputs)
             {
-                enable_pin = pin;
-                enable_inactive = value;
-                return;
+                // Take the value that makes more inputs irrelevant
+                if(std::popcount(irrelevant) <= std::popcount(disabled_inputs)) continue;
             }
-            if(enable_inputs) continue;
+            else
+            {
+                if(irrelevant != (all_inputs & ~(1u << pin))) continue;
 
-            // Simple gates have several such inputs, not worth the effort
-            if(enable_pin >= 0) { enable_pin = -1; return; }
+                // Simple gates have several such inputs, not worth the effort
+                if(enable_pin >= 0) { enable_pin = -1; return; }
+            }
+
             enable_pin = pin;
             enable_inactive = value;
+            disabled_inputs = irrelevant;
         }
+    }
+}
+
+// Inputs that have no influence on the output while an input has this value
+uint32_t Chip::find_irrelevant_inputs(int pin, int value) const
+{
+    const int num_inputs = input_links.size();
+    auto get = [&](uint32_t i) { return (type == SIMPLE_CHIP ? lut_data >> i : lut[i >> 5] >> (i & 0x1f)) & 1; };
+
+    uint32_t relevant = 1u << pin;
+    for(uint32_t i = 0; i < (1u << num_inputs); i++)
+    {
+        if(((i >> pin) & 1) != value) continue;
+        for(int other = 0; other < num_inputs; other++)
+            if(get(i) != get(i ^ (1u << other)) && other != pin)
+                relevant |= 1u << other;
+    }
+    return ((1u << num_inputs) - 1) & ~relevant;
 }
 
 void Chip::disconnect_inputs(uint32_t mask)
@@ -740,7 +762,7 @@ void Chip::wake_lazy()
 
     connect_inputs(~0u);
     output = evaluate();
-    if(is_disabled()) disconnect_inputs(disabled_inputs());
+    if(is_disabled()) disconnect_inputs(disabled_inputs);
 }
 
 LazyGroup::LazyGroup(const std::vector<Chip*>& c) : chips(c)
@@ -813,7 +835,7 @@ void Chip::update_inputs_lazy(int mask)
     else if(pending_event && new_out == output)
         cancel_lazy();
 
-    if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(disabled_inputs());
+    if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(disabled_inputs);
 }
 
 /*

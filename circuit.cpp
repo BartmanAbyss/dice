@@ -224,7 +224,7 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
     // Later, this is done when the enable changes
     for(Chip* chip : chips)
         if(chip->lazy && chip->is_disabled())
-            chip->disconnect_inputs(chip->disabled_inputs());
+            chip->disconnect_inputs(chip->disabled_inputs);
 }
 
 void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, void* custom, int queue_size, int subcycle_size)
@@ -260,7 +260,11 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
         }
         else
         {
-            if(name != "VIDEO") // only its buffers are lazy
+            bool partly_lazy = false; // e.g. the buffers of VIDEO, or the trigger inputs of a 74123
+            for(const ChipDesc* other = chip_desc; !other->endOfDesc(); other++)
+                if(other->isCombinational()) partly_lazy = true;
+
+            if(!partly_lazy)
                 log_print("WARNING: Ignoring LAZY_EVALUATION for {}.{}, its output doesn't only depend on its inputs", name, d->output_pin);
             chips.push_back(new Chip(EVENT_QUEUE_SIZE, SUBCYCLE_SIZE, circuit, d, custom));
         }

@@ -334,8 +334,8 @@ public:
     bool optimization_disabled;
     bool lazy = false;              // See set_lazy
     bool dormant = false;           // No one is listening, output is not up to date
-    int8_t enable_pin = -1;         // Index of the input that can force a constant output
-    int8_t enable_inactive = 0;     // Value of that input that forces it
+    int8_t enable_pin = -1;         // Index of the input that can make others irrelevant
+    int8_t enable_inactive = 0;     // Value of that input that does it
     int8_t group_index = 0;
 
     // This one is needed in addition when the output changes
@@ -346,6 +346,7 @@ public:
 	int event_mask;
 	int prev_output_mask;
     uint32_t disconnected = 0;      // Mask of inputs that are not up to date, see set_lazy
+    uint32_t disabled_inputs = 0;   // Mask of inputs that don't matter if is_disabled
     uint64_t unplugged = 0;         // Mask of output links that were disconnected by lazy chips
 
     // Lazy chips followed by inverters/buffers that nobody else listens to, see find_tail
@@ -428,7 +429,7 @@ public:
     void cancel_lazy();
     void split_tail();
     int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
-    uint32_t disabled_inputs() const { return ((1u << input_links.size()) - 1) & ~(1u << enable_pin); } // Irrelevant if is_disabled
+    uint32_t find_irrelevant_inputs(int pin, int value) const;
     bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }
     void connect_inputs(uint32_t mask);
     void disconnect_inputs(uint32_t mask);
