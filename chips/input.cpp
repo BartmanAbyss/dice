@@ -854,7 +854,8 @@ void Input::poll_input()
 {
     SDL_UpdateJoysticks();
 
-    Application::processEvents();
+    // Not phoenix' Application::processEvents: it passes key presses to IsDialogMessage, which swallows the arrow keys
+    SDL_PumpEvents();
 
     ManyMouseEvent mouse_event;
     while (ManyMouse_PollEvent(&mouse_event))
