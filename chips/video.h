@@ -46,6 +46,7 @@ protected:
 
     int x{}, y{};
     int width{}, height{};
+    int window_width{}, window_height{}; // including the space beside the picture
 
     uint32_t mso[2]{}, rbo[2]{};
     uint32_t fbo[2]{}, tex[2]{};

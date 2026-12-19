@@ -13,6 +13,7 @@
 #include "chips/74121.h"
 #include "chips/2111.h"
 #include "chips/82S16.h"
+#include "chips/led_display.h"
 #include "chips/8225.h"
 #include "chips/9602.h"
 #include "chips/2533.h"
@@ -93,6 +94,7 @@ extern CHIP_DESC( 74367 );
 extern CHIP_DESC( 74368 );
 extern CHIP_DESC( 74390 );
 extern CHIP_DESC( 74393 );
+extern CHIP_DESC( 75468 );
 extern CHIP_DESC( 9301 );
 extern CHIP_DESC( 9310 );
 extern CHIP_DESC( 9311 );
@@ -129,6 +131,7 @@ static CHIP_ALIAS( 7414, 7404 );
 static CHIP_ALIAS( 7453, 7454 );
 static CHIP_ALIAS( 74132, 7400 );
 static CHIP_ALIAS( 74145, 7442 );
+static CHIP_ALIAS( 7445, 7442 );
 static CHIP_ALIAS( 74154, 9311 );
 static CHIP_ALIAS( 74161, 9316 );
 static CHIP_ALIAS( 74157, 9322 );

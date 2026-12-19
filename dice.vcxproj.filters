@@ -40,6 +40,9 @@
     <ClInclude Include="chips\2111.h">
       <Filter>chips</Filter>
     </ClInclude>
+    <ClInclude Include="chips\led_display.h">
+      <Filter>chips</Filter>
+    </ClInclude>
     <ClInclude Include="chips\82S16.h">
       <Filter>chips</Filter>
     </ClInclude>
@@ -771,6 +774,12 @@
       <Filter>chips</Filter>
     </ClCompile>
     <ClCompile Include="chips\74390.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
+    <ClCompile Include="chips\75468.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
+    <ClCompile Include="chips\led_display.cpp">
       <Filter>chips</Filter>
     </ClCompile>
     <ClCompile Include="chips\74393.cpp">

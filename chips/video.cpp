@@ -1,4 +1,5 @@
 #include "video.h"
+#include "led_display.h"
 #include "../circuit.h"
 #include <phoenix.hpp>
 
@@ -111,6 +112,9 @@ void Video::video_init(int width, int height, const Settings::Video& settings) {
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	}
 
+	window_width = width;
+	window_height = height;
+
 	// Keep aspect ratio
 	unsigned x = 0;
 	unsigned y = 0;
@@ -169,7 +173,7 @@ void Video::clear() {
 void Video::swap_buffers() {
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, mso[double_buffer]);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[double_buffer]);
-	glBlitFramebuffer(x, y, x + width, y + height, x, y, x + width, y + height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	glBlitFramebuffer(0, 0, window_width, window_height, 0, 0, window_width, window_height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 	double_buffer = 1 - double_buffer;
 	glBindFramebuffer(GL_FRAMEBUFFER, mso[double_buffer]);
 }
@@ -369,6 +373,11 @@ CUSTOM_LOGIC(Video::video) {
 		if(video->desc->monitor_type == RGB)
 			video->finish_rgb_frame();
 		video->draw_overlays();
+		if(LedDisplay* display = chip->circuit->led_display) {
+			glViewport(0, 0, video->window_width, video->window_height);
+			display->draw(global_time, video->window_width, video->window_height, video->x, video->width);
+			glViewport(video->x, video->y, video->width, video->height);
+		}
 		video->swap_buffers();
 		if(video->desc->scan_mode == PROGRESSIVE)
 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

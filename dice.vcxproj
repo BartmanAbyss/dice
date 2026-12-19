@@ -150,6 +150,7 @@
     <ClInclude Include="chips\8225.h" />
     <ClInclude Include="chips\2111.h" />
     <ClInclude Include="chips\82S16.h" />
+    <ClInclude Include="chips\led_display.h" />
     <ClInclude Include="chips\9602.h" />
     <ClInclude Include="chips\audio.h" />
     <ClInclude Include="chips\capacitor.h" />
@@ -337,6 +338,8 @@
     <ClCompile Include="chips\7437.cpp" />
     <ClCompile Include="chips\74390.cpp" />
     <ClCompile Include="chips\74393.cpp" />
+    <ClCompile Include="chips\75468.cpp" />
+    <ClCompile Include="chips\led_display.cpp" />
     <ClCompile Include="chips\7442.cpp" />
     <ClCompile Include="chips\7448.cpp" />
     <ClCompile Include="chips\7450.cpp" />

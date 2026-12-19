@@ -16,6 +16,7 @@
 #define MIN_QUEUE_SIZE 256 // Initial size of the event queue
 
 struct CircuitDesc;
+class LedDisplay;
 
 struct QueueEntry {
 	uint64_t time;
@@ -82,6 +83,8 @@ public:
     RealTimeClock rtc;
    
     bool optimization_backoff = false; // see OPTIMIZATION_BACKOFF
+
+    LedDisplay* led_display = nullptr; // drawn by Video
 
     int queue_size;
     std::vector<QueueEntry> queue;
