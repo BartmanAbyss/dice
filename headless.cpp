@@ -24,6 +24,7 @@ bool HeadlessOptions::parse(int argc, char** argv, int& i) {
 	if(auto v = value("-log")) { log = v; return true; }
 	if(strcmp(argv[i], "-defaults") == 0) { defaults = true; return true; }
 	if(auto v = value("-frames")) { frames = v; return true; }
+	if(auto v = value("-wav")) { wav = v; return true; }
 	if(auto v = value("-threads")) { threads = atoi(v); return true; }
 
 	auto parse_signal = [](const std::string& name) -> DebugNet {
@@ -134,6 +135,9 @@ static std::vector<const std::vector<DebugEvent>*> find_probes(const std::vector
 int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video, int width, int height) {
 	int result = 0;
 
+	std::vector<int16_t> samples;
+	if(!options.wav.empty()) Audio::recording = &samples;
+
 	struct Frame { uint64_t emulated; uint64_t real; std::string probes; };
 	std::vector<Frame> frames;
 	if(!options.frames.empty()) {
@@ -174,6 +178,17 @@ int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video,
 		}
 	}
 	video.on_frame = nullptr;
+	if(!options.wav.empty()) {
+		Audio::recording = nullptr;
+		const uint32_t rate = (uint32_t)std::lround(1 / circuit.audio.sample_time()), size = uint32_t(samples.size() * 2);
+		const uint32_t header[] = { 0x46464952, size + 36, 0x45564157, 0x20746d66, 16, 1 | 1 << 16, rate, rate * 2, 2 | 16 << 16, 0x61746164, size }; // RIFF, 16 bit mono
+		FILE* file = fopen(options.wav.c_str(), "wb");
+		if(!file || fwrite(header, sizeof(header), 1, file) != 1 || fwrite(samples.data(), 2, samples.size(), file) != samples.size()) {
+			log_print("ERROR: can't write {}", options.wav);
+			result = 1;
+		}
+		if(file) fclose(file);
+	}
 	log_print("Headless: ran {} ms, {} frames", options.run_ms, video.frame_count);
 
 	if(!options.frames.empty()) {

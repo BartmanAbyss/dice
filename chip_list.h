@@ -14,6 +14,7 @@
 #include "chips/2111.h"
 #include "chips/82S16.h"
 #include "chips/led_display.h"
+#include "chips/analog.h"
 #include "chips/8225.h"
 #include "chips/9602.h"
 #include "chips/2533.h"

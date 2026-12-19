@@ -433,11 +433,11 @@ struct MainWindow {
 		}
 
 		// If the refresh rate is close to a multiple of the game's frame rate, synchronize with it: otherwise
-		// frames are repeated or dropped at irregular intervals. The small change in speed is not noticeable,
-		// except for the sound.
+		// frames are repeated or dropped at irregular intervals. The small change in speed is not noticeable.
 		const double refreshes = video->frame_period * Circuit::timescale * refresh_rate; // per frame
 		const int num_refreshes = (int)std::round(refreshes);
-		if(num_refreshes >= 1 && std::abs(refreshes / num_refreshes - 1.) < (circuit->audio.desc ? 0.005 : 0.015)) {
+		if(num_refreshes >= 1 && std::abs(refreshes / num_refreshes - 1.) < 0.015) {
+			circuit->audio.set_speed(refreshes / num_refreshes);
 			if(refresh + 1 < num_refreshes) {
 				// Spread the work of a frame over all of its refreshes
 				refresh++;
@@ -455,6 +455,7 @@ struct MainWindow {
 			return;
 		}
 		refresh = 0;
+		circuit->audio.set_speed(1);
 
 		// If real time is too far ahead (too slow, was paused), don't try to catch up with all of it
 		const int64_t behind = (int64_t)rtc.get_usecs() - emu_time();

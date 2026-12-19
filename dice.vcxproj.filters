@@ -10,6 +10,7 @@
     <ClInclude Include="cirque.h" />
     <ClInclude Include="game_config.h" />
     <ClInclude Include="headless.h" />
+    <ClInclude Include="games\monacogp_sound.h" />
     <ClInclude Include="pipeline.h" />
     <ClInclude Include="processors.h" />
     <ClInclude Include="schematic.h" />
@@ -40,6 +41,9 @@
       <Filter>chips</Filter>
     </ClInclude>
     <ClInclude Include="chips\2111.h">
+      <Filter>chips</Filter>
+    </ClInclude>
+    <ClInclude Include="chips\analog.h">
       <Filter>chips</Filter>
     </ClInclude>
     <ClInclude Include="chips\led_display.h">
@@ -781,6 +785,9 @@
       <Filter>chips</Filter>
     </ClCompile>
     <ClCompile Include="chips\75468.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
+    <ClCompile Include="chips\analog.cpp">
       <Filter>chips</Filter>
     </ClCompile>
     <ClCompile Include="chips\led_display.cpp">

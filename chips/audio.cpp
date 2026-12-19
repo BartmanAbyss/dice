@@ -23,7 +23,7 @@ static CUSTOM_LOGIC( audio_timer )
     chip->state = ACTIVE;
     chip->activation_time = chip->circuit->global_time;
 
-    chip->delay[0] = chip->delay[1] = uint64_t(chip->circuit->audio.sample_time() / Circuit::timescale);
+    chip->delay[0] = chip->delay[1] = uint64_t(((Audio*)chip->custom_data)->sample_time() / Circuit::timescale);
 
     chip->output_events.clear();
     chip->output_events.push_back(chip->circuit->global_time);
@@ -48,6 +48,7 @@ CUSTOM_LOGIC( Audio::audio_output )
     double volume = chip->circuit->settings.audio.volume * audio->gain;
     double v = chip->input_links[0].chip->analog_output * volume;
     int16_t sample = (v > INT16_MAX) ? INT16_MAX : (v < INT16_MIN) ? INT16_MIN : v;
+    if(recording) recording->push_back(sample);
 
     SDL_LockAudioStream(audio->audio_stream);
     audio->audio_buffer.push_back(sample);
@@ -94,8 +95,8 @@ CUSTOM_LOGIC( Audio::audio )
                 unqueued_nodes.insert(cl2.chip);
         }
         // Add VCC & GND to input_nodes. TODO: Make less ugly
-        input_nodes.insert(chip->circuit->chips[0]);
-        input_nodes.insert(chip->circuit->chips[1]);
+        input_nodes.insert(audio->circuit->chips[0]);
+        input_nodes.insert(audio->circuit->chips[1]);
         
         // Enque all outputs of the DAC inputs in topological order.
         // This algorithm probably sucks?
@@ -105,7 +106,7 @@ CUSTOM_LOGIC( Audio::audio )
         {
             bool can_insert = true;
             for(const ChipLink& cl : c->input_links)
-                if(input_nodes.count(cl.chip) == 0 && std::find(audio_nodes.begin(), audio_nodes.end(), cl.chip) == audio_nodes.end())
+                if(cl.chip->type == CUSTOM_CHIP && input_nodes.count(cl.chip) == 0 && std::find(audio_nodes.begin(), audio_nodes.end(), cl.chip) == audio_nodes.end())
                 {
                     //printf("cannot insert %p\n", cl.chip);
                     can_insert = false;
@@ -133,8 +134,9 @@ CUSTOM_LOGIC( Audio::audio )
 Audio::Audio() : gain(10.0), desc(NULL), settings(NULL), audio_buffer(8192)
 { }
 
-void Audio::audio_init(Circuit* circuit)
+void Audio::audio_init(Circuit* c)
 {
+    circuit = c;
     settings = &circuit->settings.audio;
     
     //int buffer_size = FREQUENCY[circuit->settings.audio.frequency] / 50; // 20 ms, TODO: Make configurable?
@@ -172,6 +174,24 @@ void Audio::toggle_mute()
 		SDL_PauseAudioStreamDevice(audio_stream);
     else
 		SDL_ResumeAudioStreamDevice(audio_stream);
+}
+
+void Audio::set_speed(double speed)
+{
+    if(!audio_stream) return;
+
+    SDL_LockAudioStream(audio_stream);
+    const int buffered = audio_buffer.size();
+    SDL_UnlockAudioStream(audio_stream);
+
+    static constexpr int DEVICE_SAMPLES = 2048;  // are requested at once
+    static constexpr int TARGET = DEVICE_SAMPLES * 3 / 2;
+    static constexpr double MAX_CORRECTION = 0.01; // not audible
+    static constexpr double LEARNING_RATE = 1e-5;  // per call
+    average_buffered += (buffered - average_buffered) * 0.02;
+    const double error = std::clamp((average_buffered - TARGET) / TARGET, -1., 1.);
+    clock_error = std::clamp(clock_error + error * LEARNING_RATE, -MAX_CORRECTION, MAX_CORRECTION);
+    SDL_SetAudioStreamFrequencyRatio(audio_stream, float(speed * (1 + clock_error + error * MAX_CORRECTION)));
 }
 
 Audio::~Audio()
