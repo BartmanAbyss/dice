@@ -40,6 +40,29 @@ static CHIP_DESC(PROM_BUS) = {
 	CHIP_DESC_END
 };
 
+// Not on the boards: the gas pedal has two light barriers, so it has four positions.
+// Position (0-100) is updated by THROTTLE1_INPUT, outputs: 1 = ACCE.CONT.A, 2 = ACCE.CONT.B
+static double pedal_pos = 0.0;
+static Throttle1Desc throttle_desc(&pedal_pos);
+
+extern CUSTOM_LOGIC( clock );
+
+template<int OUTPUT> static CUSTOM_LOGIC( pedal ) {
+	static constexpr int A[4] = { 1, 0, 0, 1 }, B[4] = { 1, 1, 0, 0 };
+	const int step = std::clamp(int(pedal_pos / 25.0), 0, 3);
+	if((OUTPUT == 1 ? A : B)[step] != chip->output)
+		chip->pending_event = chip->circuit->queue_push(chip, 0);
+}
+static CHIP_DESC(PEDAL) = {
+	CUSTOM_CHIP_START(&clock) OUTPUT_DELAY_MS(5.0, 5.0) OUTPUT_PIN(i1),
+	CUSTOM_CHIP_START(&pedal<1>) INPUT_PINS(i1) OUTPUT_PIN(1),
+	CUSTOM_CHIP_START(&pedal<2>) INPUT_PINS(i1) OUTPUT_PIN(2),
+	CHIP_DESC_END
+};
+
+static Wheel1Desc wheel_desc;
+static CapacitorDesc b99_c4_desc(U_FARAD(1), 220); // R3
+
 // B78 IC18, only the second half is used: C4, R16
 static Mono74123Desc b78_ic18_desc(K_OHM(47), U_FARAD(1.5), K_OHM(47), U_FARAD(1.5));
 
@@ -47,10 +70,16 @@ static Mono74123Desc b78_ic18_desc(K_OHM(47), U_FARAD(1.5), K_OHM(47), U_FARAD(1
 static Astable555Desc b77_ic26_desc(K_OHM(5.0 + 3.3), K_OHM(12), U_FARAD(47)); // VR1 + R5, R4, C5
 static PotentimeterAstable555Desc b77_vr1_desc("playtime", "Play Time", K_OHM(5.0 + 3.3), K_OHM(3.3), K_OHM(10.0 + 3.3), b77_ic26_desc);
 
-static Mono74123Desc b77_ic38_desc(K_OHM(47), U_FARAD(470), K_OHM(47), U_FARAD(0.1)); // R9, C19, R8, C15
+static Mono74123Desc b77_ic1_desc(K_OHM(47), U_FARAD(4.7), K_OHM(47), U_FARAD(4.7)); // R3, C2, R2, C1
+static Mono74123Desc b77_ic43_desc(K_OHM(47), U_FARAD(10), K_OHM(47), U_FARAD(15)); // R11, C20, R10, C18
+// C19 is 470 uF, but then the game ignores coins for 6 seconds after each start
+static Mono74123Desc b77_ic38_desc(K_OHM(47), U_FARAD(4.7), K_OHM(47), U_FARAD(0.1)); // R9, C19, R8, C15
 static Mono74123Desc b77_ic49_desc(K_OHM(47), U_FARAD(100), K_OHM(47), U_FARAD(22)); // R13, C24, R12, C21
 
 static CapacitorDesc b77_power_desc(N_FARAD(10)); // not on the board: the supply voltage rises after power on, about 1 us
+static CapacitorDesc b77_470p_desc(P_FARAD(470)); // C3, C17, swallow glitches
+static CapacitorDesc b77_c16_desc(P_FARAD(330));
+static CapacitorDesc b77_c10_desc(U_FARAD(0.1), 560 + 100); // RA1 + RA2
 static CapacitorDesc b77_c14_desc(U_FARAD(47), 560 + 100); // charged through RA1 + RA2
 static CapacitorDesc b77_c25_desc(P_FARAD(1000), 220); // R15
 static CapacitorDesc b77_c27_desc(P_FARAD(1000), 220); // R14
@@ -90,7 +119,10 @@ static INPUT_DESC( monacogp )
 	INPUT_INFO(COIN_INPUT, {{ 1 }}, "Insert Coin")
 	INPUT_INFO(COIN_INPUT, {{ 2 }}, "Test (Free Game)")
 	INPUT_INFO(START_INPUT, {{ 1 }}, "Second Play (1 Coin 2 Plays)")
-	INPUT_INFO(BUTTONS1_INPUT, {{ 1 }}, "Accelerate")
+	INPUT_INFO(THROTTLE1_INPUT, "Accelerate")
+	INPUT_INFO(WHEEL1_INPUT, "Steer")
+	INPUT_INFO(BUTTONS1_INPUT, {{ 2 }}, "Low Gear")
+	INPUT_INFO(BUTTONS1_INPUT, {{ 3 }}, "High Gear")
 INPUT_DESC_END
 
 
@@ -99,6 +131,7 @@ INPUT_DESC_END
 **************************************************************************/
 #define B77 "B77."
 #define B78 "B78."
+#define B99 "B99."
 
 #define icX "UNKNOWN"
 
@@ -368,11 +401,32 @@ INPUT_DESC_END
 #define _VSYNC        "VSYNC"
 
 // F
-#define _ACCE_D       GND // TODO
-#define _ACCE_ST      "GAS",1_NC // TODO: just the pedal for now
-#define _EXPLO_SEL_D  GND // TODO
+#define _ACCE_A       "ACCE_A"
+#define _ACCE_B       "ACCE_B"
+#define _ACCE_C       "ACCE_C"
+#define _ACCE_D       "ACCE_D"
+#define _ACCE_ST      "ACCE_ST"
+#define _EXPLO_SEL_A  "EXPLO_SEL_A"
+#define _EXPLO_SEL_B  "EXPLO_SEL_B"
+#define _EXPLO_SEL_C  "EXPLO_SEL_C"
+#define _EXPLO_SEL_D  "EXPLO_SEL_D"
+#define _EXPLO_ST     "EXPLO_ST"
+#define _EXPLO_STn    "/EXPLO_ST"
+#define _SPLAY_An     "/SPLAY_A"
+#define _SPLAY_B      "SPLAY_B"
+#define _SP_IRREGn    "/SP_IRREG"
+#define _PL_H_ST      "PL_H_ST"
+#define _PL_V_ST      "PL_V_ST"
+#define _HOME_POSn    "/HOME_POS"
+#define _ACCIn        "/ACCI"
 
 // G
+#define _PLAYER       GND // TODO
+#define _SP_DOWN      GND // TODO
+#define _SP_DOWNn     VCC // TODO
+#define _SCORE_STn    VCC // TODO
+#define _ACCI_STn     VCC // TODO
+#define _ACCI_PULSEn  VCC // TODO
 #define _LIGHTn       VCC // TODO
 #define _PLAYERn      VCC // TODO
 #define _PLAYER_BLn   VCC // TODO
@@ -413,6 +467,10 @@ INPUT_DESC_END
 #define _S_100_D      VCC // TODO: has pull-up
 #define _S_100_D_buf  GND // TODO
 
+// L
+#define _HAN_L_CP       "HAN_L_CP"
+#define _HAN_R_CP       "HAN_R_CP"
+
 // M
 #define _RESCUE_Wn      "/RESCUE_W"
 #define _RESCUE_Rn      "/RESCUE_R"
@@ -443,7 +501,7 @@ INPUT_DESC_END
 #pragma region B77
 
 static CIRCUIT_LAYOUT(board77)
-    CHIP(ic1, 74123)
+    CHIP(ic1, 74123, &b77_ic1_desc)
 	CHIP(ic2, 7408)
 	CHIP(ic3, 74153)
 	CHIP(ic4, 74151)
@@ -451,7 +509,7 @@ static CIRCUIT_LAYOUT(board77)
 	CHIP(ic6, 7414)
 	CHIP(ic7, 7485)
 	CHIP(ic8, 7400)
-	CHIP(ic9, 74152)
+	CHIP(ic9, 74153)
 
 	CHIP(ic10, 7485)
 	CHIP(ic11, 7485)
@@ -489,7 +547,7 @@ static CIRCUIT_LAYOUT(board77)
 	CHIP(ic40, 74393)
 	CHIP(ic41, 7485)
 	CHIP(ic42, 7485)
-	CHIP(ic43, 74123)
+	CHIP(ic43, 74123, &b77_ic43_desc)
 	CHIP(ic44, 7404)
 	CHIP(ic45, 7410)
 	CHIP(ic46, 7404)
@@ -587,7 +645,6 @@ static CIRCUIT_LAYOUT(board77)
 
 	CHIP("COIN", COIN_INPUT)
 	CHIP("START", START_INPUT)
-	CHIP("GAS", BUTTONS1_INPUT)
 	CHIP("SW1", DIPSWITCH, &b77_sw1_desc)
 	CHIP("VR1", POT_555_ASTABLE, &b77_vr1_desc)
 	POTENTIOMETER_CONNECTION("VR1", ic26)
@@ -757,6 +814,488 @@ static CIRCUIT_LAYOUT(board77)
 	CONNECTION(ic37,6, ic31,11)  // /COIN IN (S)
 	CONNECTION(ic38,12, ic31,13) // /HI SCORE (S)
 
+	// Page 32: F - Player (Accelerator, Steering Wheel, Shift Lever) Control
+	//////////////////////////////////////////////////////////////////////////
+
+	CHIP("GEAR", BUTTONS1_INPUT)
+	CHIP("THROTTLE", THROTTLE1_INPUT, &throttle_desc)
+	CHIP("PEDAL", PEDAL)
+	CHIP("C3", CAPACITOR, &b77_470p_desc)
+	CHIP("C17", CAPACITOR, &b77_470p_desc)
+	CHIP("C16", CAPACITOR, &b77_c16_desc)
+	CHIP("C10", CAPACITOR, &b77_c10_desc)
+
+	NET(_ACCE_A      , B77 ic15,3)
+	NET(_ACCE_B      , B77 ic15,2)
+	NET(_ACCE_C      , B77 ic15,6)
+	NET(_ACCE_D      , B77 ic6,12)
+	NET(_ACCE_ST     , B77 ic34,6)
+	NET(_EXPLO_SEL_A , B77 ic39,3)
+	NET(_EXPLO_SEL_B , B77 ic39,4)
+	NET(_EXPLO_SEL_C , B77 ic39,5)
+	NET(_EXPLO_SEL_D , B77 ic39,6)
+	NET(_EXPLO_ST    , B77 ic33,5)
+	NET(_EXPLO_STn   , B77 ic33,6)
+	NET(_SPLAY_An    , B77 ic48,8)
+	NET(_SPLAY_B     , B77 ic49,5)
+	NET(_SP_IRREGn   , B77 ic80,12)
+	NET(_PL_H_ST     , B77 ic17,6)
+	NET(_PL_V_ST     , B77 ic41,6)
+	NET(_HOME_POSn   , B77 ic23,8)
+	NET(_ACCIn       , B77 ic16,3)
+
+	// Gas pedal
+
+	// IC6, IC16, IC23: pedal position to gray code
+	CONNECTION("PEDAL",1, ic6,9)
+	CONNECTION("PEDAL",2, ic6,11)
+	CONNECTION(ic6,10, ic16,4)
+	CONNECTION(ic6,8, ic16,5)
+	CONNECTION(ic6,10, ic23,4)
+	CONNECTION(ic16,6, ic23,5)
+
+	// IC2, IC22
+	CONNECTION(ic6,10, ic2,13)
+	CONNECTION(_SP_DOWNn, ic2,12)
+	CONNECTION(ic23,6, ic22,1)
+	CONNECTION(ic32,13, ic22,2)
+
+	// IC34, starts the game
+	CONNECTION(ic23,6, ic34,4)
+	CONNECTION(ic60,7, ic34,5)
+
+	// IC7 '85, compares the speed with the one that belongs to pedal and gear.
+	// Pin 10 is VCC in both manuals, but connected to IC15.3 on the KiCad board
+	CONNECTION(VCC, ic7,9)
+	CONNECTION(ic16,6, ic7,11)
+	CONNECTION(ic2,11, ic7,14)
+	CONNECTION(ic22,3, ic7,1)
+	CONNECTION(VCC, ic7,10)
+	CONNECTION(ic15,2, ic7,12)
+	CONNECTION(ic15,6, ic7,13)
+	CONNECTION(ic15,7, ic7,15)
+	CONNECTION(VCC, ic7,2)
+	CONNECTION(VCC, ic7,3)
+	CONNECTION(VCC, ic7,4)
+
+	// Shift lever, IC32 is set in high gear. C7 at pin 15 is left out, so that the game starts in low gear
+	CONNECTION("GEAR",2_NO, "C10",1)
+	CONNECTION("C10",2, ic32,14)
+	CONNECTION("GEAR",3_NO, ic32,15)
+
+	// IC28, IC44, IC14, IC27: in high gear, the car accelerates slowly until it has reached speed 7
+	CONNECTION(ic32,13, ic28,9)
+	CONNECTION(ic16,11, ic28,10)
+	CONNECTION(_COIN_TESTn, ic28,11)
+	CONNECTION(ic28,8, ic44,13)
+	CONNECTION(ic15,6, ic14,1)
+	CONNECTION(ic15,3, ic14,2)
+	CONNECTION(ic15,2, ic14,4)
+	CONNECTION(ic6,2, ic14,5)
+	CONNECTION(ic44,12, ic27,14)
+	CONNECTION(ic14,6, ic27,15)
+	CONNECTION(ic32,13, ic16,9)
+	CONNECTION(ic27,13, ic16,10)
+
+	// IC60 '157
+	CONNECTION(ic16,8, ic60,1)
+	CONNECTION(_VS16, ic60,2)
+	CONNECTION(_VS64, ic60,3)
+	CONNECTION(_VS2, ic60,5)
+	CONNECTION(_VS8, ic60,6)
+	CONNECTION(GND, ic60,15)
+
+	// IC8
+	CONNECTION(ic60,4, ic8,4)
+	CONNECTION(ic7,7, ic8,5)
+	CONNECTION(_VS8, ic8,1)
+	CONNECTION(ic7,5, ic8,2)
+
+	// IC15 '193, speed
+	CONNECTION(GND, ic15,15)
+	CONNECTION(GND, ic15,1)
+	CONNECTION(GND, ic15,10)
+	CONNECTION(GND, ic15,9)
+	CONNECTION(ic8,6, ic15,5)
+	CONNECTION(ic8,3, ic15,4)
+	CONNECTION(ic16,11, ic15,11)
+	CONNECTION(_GAMEn, ic15,14)
+
+	// IC6
+	CONNECTION(ic15,7, ic6,1)
+	CONNECTION(ic15,6, ic6,3)
+	CONNECTION(ic15,2, ic6,5)
+	CONNECTION(ic6,2, ic6,13)
+
+	// Score, depends on the speed and counts twice in tunnels and on slippery roads
+
+	// IC61, IC8
+	CONNECTION(ic43,5, ic61,2)
+	CONNECTION(ic43,13, ic61,3)
+	CONNECTION(_TUNNELn, ic8,13)
+	CONNECTION(ic61,1, ic8,12)
+
+	// IC73, IC67
+	CONNECTION(ic8,11, ic73,5)
+	CONNECTION(_V6, ic67,2)
+	CONNECTION(ic8,11, ic67,3)
+	CONNECTION(_V7, ic67,4)
+	CONNECTION(ic73,6, ic67,5)
+
+	// IC5 '393
+	CONNECTION(ic67,6, ic5,1)
+	CONNECTION(_GAMEn, ic5,2)
+
+	// IC4 '151
+	CONNECTION(ic5,3, ic4,4)
+	CONNECTION(ic5,3, ic4,3)
+	CONNECTION(ic5,4, ic4,2)
+	CONNECTION(ic5,4, ic4,1)
+	CONNECTION(ic5,5, ic4,15)
+	CONNECTION(ic5,5, ic4,14)
+	CONNECTION(ic5,6, ic4,13)
+	CONNECTION(ic5,6, ic4,12)
+	CONNECTION(ic6,6, ic4,11)
+	CONNECTION(ic6,4, ic4,10)
+	CONNECTION(ic6,2, ic4,9)
+	CONNECTION(ic23,3, ic4,7)
+
+	// IC8, /SCORE CP
+	CONNECTION(_SCORE_STn, ic8,9)
+	CONNECTION(ic4,5, ic8,10)
+
+	// Slippery road, puddles
+
+	// IC43, IC49 '123
+	CONNECTION(_SLIPn, ic43,1)
+	CONNECTION(_PLAYER, ic43,2)
+	CONNECTION(ic15,7, ic43,3)
+	CONNECTION(_POOL_SIn, ic43,9)
+	CONNECTION(_PLAYER, ic43,10)
+	CONNECTION(ic15,7, ic43,11)
+	CONNECTION(_POOL_SIn, ic49,9)
+	CONNECTION(_PLAYER, ic49,10)
+	CONNECTION(ic15,7, ic49,11)
+
+	// IC48
+	CONNECTION(ic43,5, ic48,9)
+	CONNECTION(ic49,5, ic48,10)
+
+	// IC2
+	CONNECTION(ic43,12, ic2,1)
+	CONNECTION(_SP_DOWNn, ic2,2)
+
+	// Steering wheel
+
+	// IC1 '123, IC2: the car keeps sliding in the direction of the last movement
+	CONNECTION(ic43,4, ic1,1)
+	CONNECTION(_HAN_L_CP, ic1,2)
+	CONNECTION(ic1,12, ic1,3)
+	CONNECTION(ic43,4, ic1,9)
+	CONNECTION(_HAN_R_CP, ic1,10)
+	CONNECTION(ic1,4, ic1,11)
+	CONNECTION(ic1,13, ic2,9)
+	CONNECTION(_V6n, ic2,10)
+	CONNECTION(ic1,5, ic2,5)
+	CONNECTION(_V6n, ic2,4)
+
+	// IC3 '153
+	CONNECTION(ic43,12, ic3,14)
+	CONNECTION(ic43,4, ic3,2)
+	CONNECTION(GND, ic3,6)
+	CONNECTION(ic2,8, ic3,5)
+	CONNECTION(ic72,4, ic3,4)
+	CONNECTION(_HAN_L_CP, ic3,3)
+	CONNECTION(GND, ic3,10)
+	CONNECTION(ic2,6, ic3,11)
+	CONNECTION(ic66,8, ic3,12)
+	CONNECTION(_HAN_R_CP, ic3,13)
+	CONNECTION(GND, ic3,1)
+	CONNECTION(GND, ic3,15)
+
+	// IC72, IC66: puddle, left and right in turns
+	CONNECTION(ic69,9, ic72,5)
+	CONNECTION(_VS32, ic72,6)
+	CONNECTION(ic69,9, ic66,9)
+	CONNECTION(_VS32, ic66,10)
+
+	// IC9 '153
+	CONNECTION(ic16,11, ic9,14)
+	CONNECTION(ic44,2, ic9,2)
+	CONNECTION(GND, ic9,6)
+	CONNECTION(ic3,7, ic9,5)
+	CONNECTION(ic72,4, ic9,4)
+	CONNECTION(ic3,7, ic9,3)
+	CONNECTION(ic69,9, ic9,10)
+	CONNECTION(ic3,9, ic9,11)
+	CONNECTION(ic66,8, ic9,12)
+	CONNECTION(ic3,9, ic9,13)
+	CONNECTION(GND, ic9,1)
+	CONNECTION(GND, ic9,15)
+
+	// Player position, left/right
+
+	// IC30, stops at the edges
+	CONNECTION(ic9,7, ic30,9)
+	CONNECTION(ic30,11, ic30,10)
+	CONNECTION(ic9,9, ic30,1)
+	CONNECTION(ic46,2, ic30,2)
+	CONNECTION(ic35,7, ic30,12)
+	CONNECTION(ic35,6, ic30,13)
+
+	// IC36, IC35 '193
+	CONNECTION(VCC, ic36,15)
+	CONNECTION(VCC, ic36,1)
+	CONNECTION(VCC, ic36,10)
+	CONNECTION(VCC, ic36,9)
+	CONNECTION(ic30,8, ic36,5)
+	CONNECTION(ic30,3, ic36,4)
+	CONNECTION(_COIN_TESTn, ic36,11)
+	CONNECTION(GND, ic36,14)
+
+	CONNECTION(GND, ic35,15)
+	CONNECTION(GND, ic35,1)
+	CONNECTION(GND, ic35,10)
+	CONNECTION(GND, ic35,9)
+	CONNECTION(ic36,12, ic35,5)
+	CONNECTION(ic36,13, ic35,4)
+	CONNECTION(_COIN_TESTn, ic35,11)
+	CONNECTION(GND, ic35,14)
+
+	// IC47, C17: start of the line counter
+	CONNECTION(_V5n, ic47,9)
+	CONNECTION(_V6n, ic47,10)
+	CONNECTION(_V4, ic47,12)
+	CONNECTION(_V7n, ic47,13)
+	CONNECTION(ic47,8, "C17",1)
+
+	// IC40 '393
+	CONNECTION(_HSn, ic40,1)
+	CONNECTION("C17",2, ic40,2)
+	CONNECTION(ic40,6, ic40,13)
+	CONNECTION("C17",2, ic40,12)
+
+	// IC42, IC41 '85
+	CONNECTION(VCC, ic42,2)
+	CONNECTION(VCC, ic42,3)
+	CONNECTION(VCC, ic42,4)
+	CONNECTION(ic40,3, ic42,9)
+	CONNECTION(ic40,4, ic42,11)
+	CONNECTION(ic40,5, ic42,14)
+	CONNECTION(ic40,6, ic42,1)
+	CONNECTION(ic36,3, ic42,10)
+	CONNECTION(ic36,2, ic42,12)
+	CONNECTION(ic36,6, ic42,13)
+	CONNECTION(ic36,7, ic42,15)
+
+	CONNECTION(VCC, ic41,2)
+	CONNECTION(ic42,6, ic41,3)
+	CONNECTION(VCC, ic41,4)
+	CONNECTION(ic40,11, ic41,9)
+	CONNECTION(ic40,10, ic41,11)
+	CONNECTION(ic40,9, ic41,14)
+	CONNECTION(ic40,8, ic41,1)
+	CONNECTION(ic35,3, ic41,10)
+	CONNECTION(ic35,2, ic41,12)
+	CONNECTION(ic35,6, ic41,13)
+	CONNECTION(ic35,7, ic41,15)
+
+	// IC47, IC46: at the right edge
+	CONNECTION(ic35,7, ic47,1)
+	CONNECTION(ic35,6, ic47,2)
+	CONNECTION(ic35,2, ic47,4)
+	CONNECTION(ic35,3, ic47,5)
+	CONNECTION(ic47,6, ic46,1)
+
+	// Player position, up/down: depends on the speed
+
+	// IC11, IC10 '85
+	CONNECTION(GND, ic11,9)
+	CONNECTION(GND, ic11,11)
+	CONNECTION(GND, ic11,14)
+	CONNECTION(GND, ic11,1)
+	CONNECTION(ic25,3, ic11,10)
+	CONNECTION(ic25,2, ic11,12)
+	CONNECTION(ic25,6, ic11,13)
+	CONNECTION(ic25,7, ic11,15)
+	CONNECTION(VCC, ic11,2)
+	CONNECTION(VCC, ic11,3)
+	CONNECTION(VCC, ic11,4)
+
+	CONNECTION(ic6,6, ic10,9)
+	CONNECTION(ic6,4, ic10,11)
+	CONNECTION(ic6,2, ic10,14)
+	CONNECTION(VCC, ic10,1)
+	CONNECTION(ic24,3, ic10,10)
+	CONNECTION(ic24,2, ic10,12)
+	CONNECTION(ic24,6, ic10,13)
+	CONNECTION(VCC, ic10,15)
+	CONNECTION(ic11,7, ic10,2)
+	CONNECTION(ic11,6, ic10,3)
+	CONNECTION(ic11,5, ic10,4)
+
+	// IC12
+	CONNECTION(ic69,7, ic12,1)
+	CONNECTION(ic10,7, ic12,2)
+	CONNECTION(ic60,7, ic12,4)
+	CONNECTION(ic10,5, ic12,5)
+
+	// IC25, IC24 '193
+	CONNECTION(GND, ic25,15)
+	CONNECTION(GND, ic25,1)
+	CONNECTION(GND, ic25,10)
+	CONNECTION(GND, ic25,9)
+	CONNECTION(ic12,3, ic25,5)
+	CONNECTION(ic12,6, ic25,4)
+	CONNECTION(_COIN_TESTn, ic25,11)
+	CONNECTION(GND, ic25,14)
+
+	CONNECTION(VCC, ic24,15)
+	CONNECTION(VCC, ic24,1)
+	CONNECTION(VCC, ic24,10)
+	CONNECTION(VCC, ic24,9)
+	CONNECTION(ic25,12, ic24,5)
+	CONNECTION(ic25,13, ic24,4)
+	CONNECTION(_COIN_TESTn, ic24,11)
+	CONNECTION(GND, ic24,14)
+
+	// IC68, IC74, C3: start of the pixel counter
+	CONNECTION(_H4, ic68,12)
+	CONNECTION(_H6, ic68,13)
+	CONNECTION(_H5, ic74,1)
+	CONNECTION(ic68,11, ic74,2)
+	CONNECTION(_H8, ic74,13)
+	CONNECTION(ic74,12, "C3",1)
+
+	// IC63, IC19 '393 (the KiCad board uses the halves of IC19 and IC17, IC18 the other way round)
+	CONNECTION(ic19,8, ic63,11)
+	CONNECTION(_7MHZ_M, ic63,12)
+	CONNECTION(ic63,13, ic19,1)
+	CONNECTION("C3",2, ic19,2)
+	CONNECTION(ic19,6, ic19,13)
+	CONNECTION("C3",2, ic19,12)
+
+	// IC18, IC17 '85
+	CONNECTION(VCC, ic18,2)
+	CONNECTION(ic63,13, ic18,3)
+	CONNECTION(VCC, ic18,4)
+	CONNECTION(ic25,3, ic18,9)
+	CONNECTION(ic25,2, ic18,11)
+	CONNECTION(ic25,6, ic18,14)
+	CONNECTION(ic25,7, ic18,1)
+	CONNECTION(ic19,3, ic18,10)
+	CONNECTION(ic19,4, ic18,12)
+	CONNECTION(ic19,5, ic18,13)
+	CONNECTION(ic19,6, ic18,15)
+
+	CONNECTION(VCC, ic17,2)
+	CONNECTION(ic18,6, ic17,3)
+	CONNECTION(VCC, ic17,4)
+	CONNECTION(ic24,3, ic17,9)
+	CONNECTION(ic24,2, ic17,11)
+	CONNECTION(ic24,6, ic17,14)
+	CONNECTION(VCC, ic17,1)
+	CONNECTION(ic19,11, ic17,10)
+	CONNECTION(ic19,10, ic17,12)
+	CONNECTION(ic19,9, ic17,13)
+	CONNECTION(VCC, ic17,15)
+
+	// Accident: the car explodes (only in extended play), then returns to its home position
+
+	// IC14, IC80, IC34
+	CONNECTION(_RESCUE_Yn, ic14,9)
+	CONNECTION(_BRIDGE_Wn, ic14,10)
+	CONNECTION(_ROAD, ic14,12)
+	CONNECTION(_OTHER_BODYn, ic14,13)
+	CONNECTION(_ACCI_STn, ic80,3)
+	CONNECTION(ic14,8, ic80,4)
+	CONNECTION(_PLAYER, ic80,5)
+	CONNECTION(ic80,6, ic34,1)
+	CONNECTION(_ACCI_PULSEn, ic34,2)
+
+	// IC27
+	CONNECTION(ic23,8, ic27,5)
+	CONNECTION(ic34,3, ic27,6)
+
+	// IC28, IC27, IC44: lower end of the screen
+	CONNECTION(ic24,2, ic28,3)
+	CONNECTION(ic24,3, ic28,4)
+	CONNECTION(ic24,6, ic28,5)
+	CONNECTION(ic23,3, ic27,1)
+	CONNECTION(ic28,6, ic27,2)
+	CONNECTION(ic28,6, ic27,3)
+	CONNECTION(ic27,4, ic44,1)
+
+	// IC23
+	CONNECTION(ic33,5, ic23,1)
+	CONNECTION(ic27,7, ic23,2)
+	CONNECTION(ic46,2, ic23,9)
+	CONNECTION(ic44,2, ic23,10)
+	CONNECTION(ic68,6, ic23,12)
+	CONNECTION(ic27,7, ic23,13)
+
+	// IC33 '74
+	CONNECTION(_EXTEND, ic33,2)
+	CONNECTION(ic27,7, ic33,3)
+	CONNECTION(VCC, ic33,4)
+	CONNECTION(ic23,11, ic33,1)
+
+	// IC34, IC39 '393, IC68: steps of the explosion
+	CONNECTION(ic68,6, ic34,9)
+	CONNECTION(_VS8, ic34,10)
+	CONNECTION(ic34,8, "C16",1)
+	CONNECTION("C16",2, ic39,1)
+	CONNECTION(ic33,6, ic39,2)
+	CONNECTION(ic39,5, ic68,4)
+	CONNECTION(ic39,6, ic68,5)
+
+	// IC16
+	CONNECTION(VCC, ic16,1)
+	CONNECTION(ic23,3, ic16,2)
+	CONNECTION(ic23,3, ic16,12)
+	CONNECTION(VCC, ic16,13)
+
+	// IC72, IC73, IC67: speed of the way back
+	CONNECTION(_SP_DOWN, ic72,12)
+	CONNECTION(ic23,3, ic72,11)
+	CONNECTION(ic72,13, ic73,9)
+	CONNECTION(_V6, ic67,1)
+	CONNECTION(ic73,8, ic67,13)
+	CONNECTION(_V7, ic67,9)
+	CONNECTION(ic72,13, ic67,10)
+
+	// IC69 '153
+	CONNECTION(ic39,6, ic69,14)
+	CONNECTION(ic33,5, ic69,2)
+	CONNECTION(ic67,8, ic69,6)
+	CONNECTION(ic67,8, ic69,5)
+	CONNECTION(GND, ic69,4)
+	CONNECTION(_V5n, ic69,3)
+	CONNECTION(_V6n, ic69,10)
+	CONNECTION(_V6n, ic69,11)
+	CONNECTION(GND, ic69,12)
+	CONNECTION(_V5n, ic69,13)
+	CONNECTION(GND, ic69,1)
+	CONNECTION(GND, ic69,15)
+
+	// IC62, IC80
+	CONNECTION(_8000, ic62,1)
+	CONNECTION(_EXT_500n, ic62,2)
+	CONNECTION(ic6,2, ic80,1)
+	CONNECTION(ic62,3, ic80,2)
+	CONNECTION(_EXT_CAR_CONT, ic80,13)
+
+	// Drivers for the other boards
+	CONNECTION(ic2,3, ic29,1)  // /NON ROAD & POOL SLIP (S)
+	CONNECTION(ic43,4, ic29,3) // /SLIP ZONE (S)
+	CONNECTION(ic32,13, ic29,9)// SHIFT (S)
+	CONNECTION(ic6,12, ic13,1) // S-ACCE.D (S)
+	CONNECTION(ic15,6, ic13,3) // S-ACCE.C (S)
+	CONNECTION(ic15,2, ic13,5) // S-ACCE.B (S)
+	CONNECTION(ic15,3, ic13,9) // S-ACCE.A (S)
+	CONNECTION(ic8,8, ic13,11) // /SCORE CP (I)
+	CONNECTION(ic16,11, ic13,13)// /S-ACCI (S)
+
 	// Page 34: H - Other Car Output & Control
 	//////////////////////////////////////////////////////////////////////////
 
@@ -780,6 +1319,52 @@ static CIRCUIT_LAYOUT(board77)
 	CONNECTION(ic79,8, ic78,1)
 	CONNECTION(ic78,6, ic78,13)
 
+CIRCUIT_LAYOUT_END
+
+#pragma endregion
+
+#pragma region B99
+
+// 96599: steering wheel with two light barriers, gives a pulse on one of two lines for each step.
+// Page 14 of monaco gp (gremlin).pdf: L
+static CIRCUIT_LAYOUT(board99)
+	CHIP("WHEEL", WHEEL1_INPUT, &wheel_desc)
+	CHIP(ic1, 7414)
+	CHIP(ic2, 74107)
+	CHIP(ic3, 7400)
+	CHIP("C4", CAPACITOR, &b99_c4_desc)
+
+	NET(_HAN_L_CP, B99 ic1,4)
+	NET(_HAN_R_CP, B99 ic1,2)
+
+	// IC1, light barriers
+	CONNECTION("WHEEL",Wheel::B, ic1,13)
+	CONNECTION("WHEEL",Wheel::A, ic1,11)
+
+	// IC2
+	CONNECTION(ic1,10, ic2,1)
+	CONNECTION(ic1,12, ic2,12)
+	CONNECTION(ic1,10, ic2,4)
+	CONNECTION(ic1,8, ic2,13)
+
+	CONNECTION(ic1,12, ic2,8)
+	CONNECTION(ic1,10, ic2,9)
+	CONNECTION(ic1,12, ic2,11)
+	CONNECTION(ic1,8, ic2,10)
+
+	// IC3
+	CONNECTION(ic2,3, ic3,1)
+	CONNECTION(ic1,10, ic3,2)
+	CONNECTION(ic1,12, ic3,9)
+	CONNECTION(ic2,5, ic3,10)
+	CONNECTION(ic3,3, ic3,4)
+	CONNECTION(ic3,8, ic3,5)
+
+	// IC1, the pulse ends after C4 is charged
+	CONNECTION(ic3,6, "C4",1)
+	CONNECTION("C4",2, ic1,9)
+	CONNECTION(ic3,3, ic1,3)
+	CONNECTION(ic3,8, ic1,1)
 CIRCUIT_LAYOUT_END
 
 #pragma endregion
@@ -2553,6 +3138,7 @@ CIRCUIT_LAYOUT_END
 CIRCUIT_LAYOUT( monacogp )
 	SUB_CIRCUIT(B77, board77)
 	SUB_CIRCUIT(B78, board78)
+	SUB_CIRCUIT(B99, board99)
 
 	VIDEO(monacogp)
 	INPUT(monacogp)

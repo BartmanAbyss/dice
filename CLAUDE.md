@@ -37,7 +37,7 @@ Runs a game without UI, as fast as possible, and writes what it produced:
 - `-headless <ms>` is emulated time. Use Release builds; `monacogp` runs faster than real time there.
 - `-interval <ms>` also writes `out_<ms>.bmp` along the way. One run with it is cheaper than several runs.
 - `-vcd` writes all `TRACE`s plus any `-probe` (a `chip,pin` with its board prefix, or a net name). It gets large: about 450 MB for 600 ms of `monacogp`.
-- `-key <from>-<to>:<name>` holds a keyboard key down between two times in ms, can be repeated: `-key 7000-7200:3 -key "8000-8200:,"`. Names are those of `SDL_GetScancodeFromName`. What a key does depends on the user's `settings.cfg`, not only on the defaults in `settings.cpp`, so check `input.coin1.button` etc. there (SDL scancodes).
+- `-key <from>-<to>:<name>` holds a keyboard key down between two times in ms, can be repeated: `-key 7000-7200:5 -key 8000-12000:Up`. Names are those of `SDL_GetScancodeFromName`. What a key does depends on the user's `settings.cfg`, not only on the defaults in `settings.cpp`, so check `input.coin1.button` etc. there (SDL scancodes).
 - Set `SDL_AUDIO_DRIVER=dummy` to avoid sound output.
 
 ## Working in this repo
@@ -71,14 +71,15 @@ To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chi
 
 ### Monaco GP (`games/monacogp.cpp`)
 
-- Two boards are sub-circuits: `board77` (macro `B77`, prefix `"B77."`) and `board78` (macro `B78`, prefix `"B78."`). The top-level `monacogp` layout holds video output and debug traces.
+- The boards are sub-circuits: `board77` (macro `B77`, prefix `"B77."`), `board78` (`B78`) and the small steering wheel board `board99` (`B99`, sheet L). The top-level `monacogp` layout holds video output and debug traces.
 - `icN` macros are chip names. Signal macros start with `_`, with a trailing `n` for active-low, and are grouped by schematic page (A, B, C, ...). They expand either to a net name or to a `chip,pin` pair. Signals that aren't implemented yet are stubbed to `VCC`/`GND` with `// TODO`.
-- Schematics are the PDFs in `doc/`. In `monaco gp.pdf`, sheets B-E and M are pages 35-39, A, F, G and H are 31-34. Transcribed connections are marked green and signals orange (A and M are not marked yet). `B78` (sheets B-E, M) is complete, of `B77` sheet A and the dividers of sheet H are done. `B77` can't reach extended play yet: the 1000 points digit (`_S_100_D`) comes from the score board. The gas pedal is only a button that starts the game (`_ACCE_ST`) until sheet F is done.
-- Some chip types declared in `board77` don't match the KiCad board: IC6, IC9, IC47, IC57, IC107 and IC122. Check them against the sheet when they get connected.
-- After power on, the game ignores coins for 6 seconds, like the real one (IC38 with C19). The emulator starts with VCC already up, so the `POWER` chip provides the rising edge for IC38.
+- Schematics are the PDFs in `doc/`. In `monaco gp.pdf`, sheets B-E and M are pages 35-39, A, F, G and H are 31-34. Transcribed connections are marked green and signals orange (A, F and M are not marked yet). `B78` (sheets B-E, M) is complete, of `B77` sheets A, F and the dividers of sheet H are done. `monaco gp (gremlin).pdf` has the same sheets (A, F, G and H are pages 25-28) and is good for a second opinion, sheet L (steering wheel) is only there, on page 14. `B77` can't reach extended play yet: the 1000 points digit (`_S_100_D`) comes from the score board. Slipping and accidents (sheet F) are untested until sheet G provides `_PLAYER`.
+- Some chip types declared in `board77` don't match the KiCad board: IC6, IC47 (both as on the sheets), IC57, IC107 and IC122. Check them against the sheet when they get connected.
+- After power on, the real game ignores coins for 6 seconds (IC38 with C19). C19 is 100 times smaller here, so it only takes 60 ms. The emulator starts with VCC already up, so the `POWER` chip provides the rising edge for IC38.
 - Extended play is the slowest scene, about 13 ms per frame on a 9950X: the 7 MHz dot pattern from IC14 goes through IC20, IC19, IC3, IC2 and IC7 and toggles 125000 times per frame. Cycle detection on these chips makes it worse.
 - IC201-206 on `B78` are not in any of the manuals, only on the KiCad board. They seem to generate road events in attract mode.
 - https://github.com/stonedDiscord/MonacoGP has KiCad projects of all boards with the same IC numbers (`Video` = 96578 = `B78`, `Main` = 96577 = `B77`). Pad nets in the `.kicad_pcb` files are good for cross-checking. It has no license, so use it as a reference only.
+- https://github.com/pippazzu/MonacoGP_MiSTer is an FPGA core of the same game (GPL v3, compatible with DICE, credit it if something is copied). `docs/trace/SHEET_*_TRACE.md` are pin tables of every sheet, including A-M, the score board (I-K) and the sound (`SOUND_D*`), `docs/SHEET_*_LOGIC.md` explain what each circuit does, and `docs/CONNECTED.md` describes how the real machine behaves and how the connectors map. Written with AI, but reviewed against the scans and compared with real machines. Where a table has a `[Review ...]` note, the note is right. Our sheets F, D, E and M agree with it.
 - Colors come from the priority encoder IC2 through inverters: A is red, B is **blue**, C is **green**. `VIDEO` pin 4 is half intensity (only for `VIDEO_MONITOR_TYPE(RGB)`).
 - Emulated flip-flops react to pulses of any length, so decoder glitches that real parts ignore can clock them. `PULSE_FILTER` is for that.
 

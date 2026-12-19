@@ -574,7 +574,9 @@ void wheel_input(Chip* chip, int mask)
 
     WheelDesc<WHEEL>* wheel = (WheelDesc<WHEEL>*)chip->custom_data;
     
-    static const double MAX_ANGLE = 15.0;
+    // Per poll, which is split into 10 steps. Each step must be smaller than a quarter of ENCODER_ANGLE
+    // (1.25 degrees), or both outputs change at once and the direction is lost.
+    static const double MAX_ANGLE = 12.0;
 
     double delta = 0.0;
     
