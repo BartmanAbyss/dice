@@ -85,6 +85,8 @@ public:
     int queue_size;
     QueueEntry queue[MAX_QUEUE_SIZE]; // TODO: Replace with vector?
 
+    std::vector<std::unique_ptr<LazyGroup>> lazy_groups;
+
     std::vector<std::unique_ptr<DebugTrace>> debug_traces;
 	std::vector<std::unique_ptr<DebugTraceCustomData>> debug_traces_custom_data;
     std::vector<DebugConnection> debug_connections;
@@ -95,7 +97,6 @@ public:
     ~Circuit();
 
 	uint64_t queue_push(Chip* chip, uint64_t delay);
-    void queue_pop();
 	void run(int64_t time);
 
 	static const double timescale;

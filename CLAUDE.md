@@ -34,7 +34,7 @@ Runs a game without UI, as fast as possible, and writes what it produced:
 .\build\dice.x64_Release\dice.exe monacogp -window -headless 600 -screenshot out.bmp -log out.txt -vcd out.vcd -probe B78.IC88,8
 ```
 
-- `-headless <ms>` is emulated time. Use Release builds; `monacogp` runs slightly faster than real time there.
+- `-headless <ms>` is emulated time. Use Release builds; `monacogp` runs faster than real time there.
 - `-interval <ms>` also writes `out_<ms>.bmp` along the way. One run with it is cheaper than several runs.
 - `-vcd` writes all `TRACE`s plus any `-probe` (a `chip,pin` with its board prefix, or a net name). It gets large: about 450 MB for 600 ms of `monacogp`.
 - Set `SDL_AUDIO_DRIVER=dummy` to avoid sound output.
@@ -50,7 +50,7 @@ Runs a game without UI, as fast as possible, and writes what it produced:
 2. **Games** (`games/*.cpp`, macros in `circuit_desc.h`): `CIRCUIT_LAYOUT(name)` is a static netlist of `CHIP`, `CONNECTION`, `NET`, `TRACE`, `SUB_CIRCUIT`, `VIDEO`, `INPUT`, etc.
 3. **`CircuitBuilder`** (`circuit.cpp`) turns the netlist into linked `Chip`s. It removes non-custom chips whose outputs are unused and ties unconnected inputs to **GND**, logging both. Real TTL inputs float **high**, so inputs left open in a schematic (7474 set/reset, unused NAND inputs) must be connected to `VCC` explicitly. One output can drive at most 64 chips.
 4. **Simulation**: `Circuit::run` pops a time-ordered event queue, in picoseconds (`Circuit::timescale`). `chip.cpp` also detects repeating signal patterns and puts chips to sleep, replaying their cycles. This is the subtle, performance-critical part. If a chip misbehaves or runs slowly because of it, use `OPTIMIZATION_HINT` or `DISABLE_OPTIMIZATION` in the game's netlist.
-   - The search for patterns dominates the run time when it keeps failing, drawing is negligible. `LAZY_EVALUATION(chip)` (see `Chip::set_lazy`) skips it for one combinational chip and also unplugs inputs that can't matter, e.g. of a disabled multiplexer. `OPTIMIZATION_BACKOFF` makes the whole circuit search less often. Both are big wins for `monacogp`, but backoff makes e.g. `pinpong` and `cleansweep` several times slower, so measure.
+   - The search for patterns dominates the run time when it keeps failing, drawing is negligible. `LAZY_EVALUATION(chip)` (see `Chip::set_lazy`) skips it for one combinational chip and also unplugs inputs that can't matter, e.g. of a disabled multiplexer. Lazy chips with identical inputs, like the bits of a PROM, are looked up together (`LazyGroup`). `OPTIMIZATION_BACKOFF` makes the whole circuit search less often. Both are big wins for `monacogp`, but backoff makes e.g. `pinpong` and `cleansweep` several times slower, so measure.
    - After changing `chip.cpp`, compare headless screenshots of all games with a build from before: they are deterministic and should be pixel-identical.
 
 To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chip_list.h` (use `CHIP_ALIAS` for pin-compatible parts). To add a game: add it to both lists in `game_list.h`.
@@ -74,6 +74,7 @@ To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chi
 
 - `main.cpp` holds the SDL3/OpenGL setup, main loop and all ImGui windows: Debugger (traces), Schematic (WIP) and Console. Large commented-out blocks are old phoenix UI kept as porting reference, as are `ui/*_window.h` and `main_old.cpp` (not compiled). phoenix/nall is still used for utilities such as config and unzip.
 - `Video` renders to an FBO texture, which the main loop draws as the background behind the ImGui windows.
+- Frame pacing (`Display` and `run_until_refresh` in `main.cpp`): the main loop waits for the compositor (`DwmFlush`), not for vsync, and emulates exactly one frame per refresh if the rates are within 1.5%. There is no buffering, so a frame must not take longer than a refresh. An FPS counter does not show dropped or repeated frames, so check on the screen after changing this.
 - With the debugger on, each `TRACE` adds a hidden `_TRACE_n` chip that records events into `Circuit::debug_traces`. The set of traces is fixed at construction, so the "+" button, which adds the signals feeding a chip, **rebuilds the circuit and re-simulates** to the current time. It does this through `run_queue`, so the circuit isn't deleted while the UI is iterating over it.
 - The Schematic window shows pinouts only for chips that define a `CHIP_DEBUG` block and end with `CHIP_DESC_END_DEBUG`. Templates are in a comment in `chip_desc.h`.
 - `VCD_LOG` chips are the older alternative for tracing: they write `.vcd` files for GTKWave (`gtkwave.cmd`).

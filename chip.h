@@ -22,6 +22,7 @@ static inline int __builtin_ctzll(uint64_t x) {
 #endif
 
 class Circuit;
+struct LazyGroup;
 struct ChipDesc;
 class Chip;
 
@@ -347,6 +348,8 @@ public:
     int enable_pin = -1;            // Index of the input that can force a constant output
     int enable_inactive = 0;        // Value of that input that forces it
     uint32_t disconnected = 0;      // Mask of inputs that are not up to date
+    LazyGroup* group = nullptr;     // Set if inputs are processed together with other lazy chips
+    int group_index = 0;
     uint64_t delivered = 0;         // While update_output is running: mask of output links that were already processed
 	
     // Begin new stuff
@@ -410,6 +413,8 @@ public:
 
     void set_lazy();
     void update_inputs_lazy(int mask);
+    void wake_lazy();
+    void make_dormant();
     int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
     bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }
     void connect_inputs(uint32_t mask);
@@ -444,6 +449,24 @@ public:
 #ifdef _DEBUG
     std::string name;
 #endif
+};
+
+// Lazy chips with identical inputs but different outputs, like the bits of a PROM.
+// Only the first one (the leader) is connected to the inputs, it looks up all outputs at once.
+struct LazyGroup
+{
+    static constexpr int MAX_SIZE = 16;
+
+    std::vector<Chip*> chips;
+    std::vector<uint16_t> lut;  // Outputs of all chips for each combination of inputs
+    uint16_t target = 0;        // Value that each output has, or will have after its pending event
+    uint16_t awake = 0;         // Chips that are not dormant
+
+    LazyGroup(const std::vector<Chip*>& c);
+
+    Chip* leader() const { return chips.front(); }
+    void start();               // Call after all chips were initialized
+    void update_inputs(int mask);
 };
 
 #endif

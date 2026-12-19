@@ -34,6 +34,11 @@ using namespace nall;
 #include "log.h"
 #include "headless.h"
 
+#ifdef _WIN32
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi.lib")
+#endif
+
 // https://stackoverflow.com/a/43482911
 template <typename T>
 inline std::string format_number(T number) {
@@ -123,6 +128,11 @@ struct MainWindow {
 	Circuit* circuit{};
 	RealTimeClock real_time;
 	bool save_settings = true;
+
+	// see run_until_refresh
+	double refresh_rate = 60; // Hz
+	int refresh = 0; // number of refreshes since the last frame
+	RealTimeClock since_last_frame; // since the start of the refresh where the last frame was completed
 
 	struct UserInterfaceState {
 		bool pause, throttle, fullscreen, quit;
@@ -393,22 +403,61 @@ struct MainWindow {
 		video->deactivate();
 	}
 
+	// Emulate what should be displayed with the next refresh
+	void run_until_refresh() {
+		auto emu_time = [&] { return int64_t(circuit->global_time * 1000000.0 * Circuit::timescale); };
+		auto& rtc = circuit->rtc;
+
+		// Keep the UI responsive if the emulation is slower than real time
+		RealTimeClock elapsed;
+		auto run_while = [&](auto condition) {
+			while(condition() && elapsed.get_usecs() < 30000)
+				step(0.5e-3 / Circuit::timescale); // 0.5ms
+		};
+
+		if(!settings.throttle) {
+			run_while([] { return true; });
+			return;
+		}
+
+		// If the refresh rate is close to a multiple of the game's frame rate, synchronize with it: otherwise
+		// frames are repeated or dropped at irregular intervals. The small change in speed is not noticeable,
+		// except for the sound.
+		const double refreshes = video->frame_period * Circuit::timescale * refresh_rate; // per frame
+		const int num_refreshes = (int)std::round(refreshes);
+		if(num_refreshes >= 1 && std::abs(refreshes / num_refreshes - 1.) < (circuit->audio.desc ? 0.005 : 0.015)) {
+			if(refresh + 1 < num_refreshes) {
+				// Spread the work of a frame over all of its refreshes
+				refresh++;
+				const uint64_t end = video->last_frame_time + video->frame_period * refresh / num_refreshes;
+				run_while([&] { return circuit->global_time < end; });
+			} else if(since_last_frame.get_usecs() > 0.8e6 * num_refreshes / refresh_rate) { // too fast if waiting for the refresh doesn't work
+				const uint64_t last_frame = video->last_frame_time;
+				run_while([&] { return video->last_frame_time == last_frame; });
+				if(video->last_frame_time != last_frame) {
+					refresh = 0;
+					since_last_frame = elapsed; // since the start of this refresh
+				}
+			}
+			rtc += (int64_t)rtc.get_usecs() - emu_time();
+			return;
+		}
+		refresh = 0;
+
+		// If real time is too far ahead (too slow, was paused), don't try to catch up with all of it
+		const int64_t behind = (int64_t)rtc.get_usecs() - emu_time();
+		if(behind > 100000) rtc += behind - 100000;
+
+		// Real time continues while emulating, don't try to catch up with that
+		const int64_t end = rtc.get_usecs();
+		run_while([&] { return emu_time() < end; });
+	}
+
 	void run() {
 		input->poll_input();
 
 		if(circuit && !settings.pause) {
-			step(2.5e-3 / Circuit::timescale); // 2.5ms
-			//circuit->run(100.0e-6 / Circuit::timescale); // Run 100 us
-
-			uint64_t emu_time = circuit->global_time * 1000000.0 * Circuit::timescale;
-
-			// Make sure real time is at least mostly caught up
-			if(settings.throttle)
-				while(circuit->rtc.get_usecs() + 50000 < emu_time);
-
-			// If real time is too far ahead, adjust timer
-			if(circuit->rtc.get_usecs() > emu_time + 100000)
-				circuit->rtc += (circuit->rtc.get_usecs() - emu_time - 100000);
+			run_until_refresh();
 
 			if(real_time.get_usecs() > 1'000'000) {
 				log_print("FPS: {}", circuit->video.frame_count);
@@ -484,6 +533,43 @@ struct MainWindow {
 					prev_ui_state = ui_state;
 				}
 		*/
+	}
+};
+
+// Waits for the refreshes of the display. In a window, the compositor decides which frames are displayed.
+// Vsync doesn't work well with that: frames are swapped right when the compositor starts, so some
+// are displayed twice and others not at all. Instead, we swap immediately after it's done.
+struct Display {
+	double refresh_rate = 60.; // Hz
+
+	Display() { SDL_GL_SetSwapInterval(is_composited() ? 0 : 1); }
+
+	void present(SDL_Window* window) {
+		SDL_GL_SwapWindow(window);
+#ifdef _WIN32
+		if(composited && FAILED(DwmFlush())) {
+			composited = false;
+			SDL_GL_SetSwapInterval(1);
+		}
+#endif
+		if(!is_composited())
+			if(auto mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)); mode && mode->refresh_rate > 0)
+				refresh_rate = mode->refresh_rate;
+	}
+
+private:
+	bool composited = true;
+
+	bool is_composited() {
+#ifdef _WIN32
+		DWM_TIMING_INFO info{ sizeof(info) };
+		if(composited && SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) && info.rateRefresh.uiDenominator && info.rateRefresh.uiNumerator) {
+			refresh_rate = double(info.rateRefresh.uiNumerator) / info.rateRefresh.uiDenominator;
+			return true;
+		}
+		if(composited) SDL_GL_SetSwapInterval(1);
+#endif
+		return composited = false;
 	}
 };
 
@@ -589,7 +675,7 @@ int main(int argc, char** argv)
 	}
 
 	SDL_GL_MakeCurrent(window, gl_context);
-	SDL_GL_SetSwapInterval(1); // Enable vsync
+	Display display;
 	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 	if(!headless.enabled())
 		SDL_ShowWindow(window);
@@ -752,6 +838,7 @@ if(headless.enabled()) {
 				main_window->video->video_init(event.window.data1, event.window.data2, main_window->settings.video);
 		}
 
+		main_window->refresh_rate = display.refresh_rate;
 		if(!enable_debugger || state == running)
 			main_window->run();
 
@@ -1349,7 +1436,7 @@ if(headless.enabled()) {
 		}
 
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-		SDL_GL_SwapWindow(window);
+		display.present(window);
 
 /*
 		ImDrawData draw_data = *ImGui::GetDrawData();

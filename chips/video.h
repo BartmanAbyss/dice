@@ -36,6 +36,8 @@ protected:
 public:
     const VideoDesc* desc;
     uint32_t frame_count;
+    uint64_t last_frame_time{}; // emulated time when the last frame was completed
+    uint64_t frame_period{}; // emulated time between the last two frames
     enum VideoPins { HBLANK_PIN = 9, VBLANK_PIN = 10 };
 
     Video();

@@ -95,6 +95,9 @@ private:
     std::vector<Chip*>& chips;
 	int trace_count = 0;
 
+    // Chips with identical inputs, see LazyGroup
+    std::vector<std::vector<Chip*>> lazy_candidates;
+
     void createChip(const ChipDesc* chip_desc, std::string name, void* custom, int queue_size, int subcycle_size);
     bool findConnection(const std::string& name1, uint8_t pin1, const std::string& name2, uint8_t pin2);
 
@@ -176,7 +179,7 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
     // Check for unconnected inputs, connect to GND
     for(int i = 2; i < chips.size(); i++)
         for(int j = 0; j < chips[i]->input_links.size(); j++)
-            if(chips[i]->input_links[j].chip == NULL)
+            if(chips[i]->input_links[j].chip == NULL && (!chips[i]->group || chips[i] == chips[i]->group->leader()))
             {
                 std::string name = converter.getInputInfo(chips[i], j);
 
@@ -209,12 +212,16 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
 
 	for(int i = 2; i < chips.size(); i++)
 		chips[i]->initialize();
+
+    for(auto& group : lazy_groups)
+        group->start();
 }
 
 void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, void* custom, int queue_size, int subcycle_size)
 {
     std::map<uint8_t, ChipDescPair> output_pin_map;
     int chip = chips.size();
+    const ChipDesc* lazy_desc = nullptr;
 
     for(const ChipDesc* d = chip_desc; !d->endOfDesc(); d++)
     {
@@ -224,6 +231,15 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
         {
             chips.push_back(new Chip(1, 64, circuit, d, custom));
             chips.back()->set_lazy();
+
+            // With an enable pin, the other inputs are connected individually
+            if(chips.back()->enable_pin < 0)
+            {
+                if(!lazy_desc || lazy_desc->input_pins != d->input_pins || lazy_candidates.back().size() == LazyGroup::MAX_SIZE)
+                    lazy_candidates.emplace_back();
+                lazy_candidates.back().push_back(chips.back());
+                lazy_desc = d;
+            }
         }
         else
         {
@@ -502,12 +518,19 @@ void CircuitBuilder::makeAllConnections()
                 
                 if((*it)->type == BASIC_CHIP)
                     delete[] (*it)->lut;
+
+                for(auto& c : lazy_candidates)
+                    std::erase(c, *it);
  
                 delete *it;
                 it = chips.erase(it) - 1;
             }
         }
     } while(removed);
+
+    for(auto& c : lazy_candidates)
+        if(c.size() > 1)
+            circuit->lazy_groups.push_back(std::make_unique<LazyGroup>(c));
 
     // Make all connections
     for(int i = 0; i < connection_list_out.size(); i++)
@@ -516,7 +539,9 @@ void CircuitBuilder::makeAllConnections()
         Chip* c_in           = connection_list_in[i].second.first;
         const ChipDesc* desc = connection_list_in[i].second.second;
         uint8_t pin          = connection_list_in[i].first;
-        
+
+        if(c_in->group && c_in != c_in->group->leader()) continue;
+
         c_out->connect(c_in, desc, pin);
 
         if(c_out->output_links.size() > 64) 
@@ -540,66 +565,36 @@ Circuit::~Circuit()
     }
 }
 
+// The queue is sorted by time, the next event is the last element. New events are mostly
+// due soon, so only a few elements have to be moved. Events with the same time are FIFO.
 uint64_t Circuit::queue_push(Chip* chip, uint64_t delay)
 {
-    int i;
-	QueueEntry qe(global_time + delay, chip);
+    const uint64_t time = global_time + delay;
 
-    queue_size++;
+    int i = queue_size++;
+    for(; i > 0 && queue[i - 1].time <= time; i--)
+        queue[i] = queue[i - 1];
 
-    for(i = queue_size; i > 1 && queue[i >> 1].time > qe.time; i >>= 1)
-        queue[i] = queue[i >> 1];
+    queue[i] = QueueEntry(time, chip);
 
-    queue[i] = qe;
-
-	return qe.time;
-}
-
-
-void Circuit::queue_pop()
-{
-    QueueEntry qe = queue[queue_size];
-
-	int i = 1;
-    queue_size--;
-
-    while((i << 1) < (queue_size + 1))
-    {
-        int child = (i << 1);
-
-        if(child + 1 < queue_size + 1 && queue[child + 1].time < queue[child].time)
-            child++;
-
-        if(qe.time <= queue[child].time)
-            break;
-
-        queue[i] = queue[child];
-        i = child;
-    }
-
-    queue[i] = qe;
+	return time;
 }
 
 void Circuit::run(int64_t run_time)
 {
     while(run_time > 0)
 	{        
-        if(queue_size)
-        {
-            run_time -= queue[1].time - global_time;
-		    global_time = queue[1].time;
-        }
-        else
+        if(queue_size == 0)
 		{
 			global_time += run_time;	
 			return;
 		}
 
-		if(global_time == queue[1].chip->pending_event)
-		{	
-			queue[1].chip->update_output();
-		}
-        queue_pop();
+        const QueueEntry event = queue[--queue_size];
+        run_time -= event.time - global_time;
+        global_time = event.time;
+
+		if(global_time == event.chip->pending_event)
+			event.chip->update_output();
 	}
 }
-

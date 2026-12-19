@@ -26,6 +26,8 @@ extern CUSTOM_LOGIC( CLK_GATE );
 
 void Chip::initialize()
 {
+    if(group) inputs = group->leader()->inputs;
+
 	int new_out = output;
 
     // no clock edges during init
@@ -57,6 +59,11 @@ void Chip::initialize()
             it->chip->initialize();
         }
 	}
+
+    // Only the leader gets called for its inputs
+    if(group && this == group->leader())
+        for(Chip* chip : group->chips)
+            if(chip != this) chip->initialize();
 }
 
 Chip::Chip(int QUEUE_SIZE, int SUBCYCLE_SIZE, Circuit* cir, const ChipDesc* desc, void* custom) : Cycle(QUEUE_SIZE, SUBCYCLE_SIZE),
@@ -655,9 +662,7 @@ void Chip::disconnect_inputs(uint32_t mask)
 
         if(chip->lazy && !chip->dormant && chip->active_outputs == 0)
         {
-            chip->dormant = true;
-            chip->pending_event = 0;
-            chip->disconnect_inputs((1u << chip->input_links.size()) - 1);
+            chip->make_dormant();
         }
     }
 }
@@ -672,13 +677,7 @@ void Chip::connect_inputs(uint32_t mask)
         const int i = std::countr_zero(mask);
         Chip* chip = input_links[i].chip;
 
-        if(chip->dormant)
-        {
-            chip->dormant = false;
-            chip->connect_inputs(~0u);
-            chip->output = chip->evaluate();
-            if(chip->is_disabled()) chip->disconnect_inputs(((1u << chip->input_links.size()) - 1) & ~(1u << chip->enable_pin));
-        }
+        if(chip->dormant) chip->wake_lazy();
 
         for(Cycle* c = chip->current_cycle; c; c = c->parent_cycle)
             c->active_outputs |= input_links[i].mask;
@@ -694,8 +693,93 @@ void Chip::connect_inputs(uint32_t mask)
     }
 }
 
+void Chip::make_dormant()
+{
+    dormant = true;
+    pending_event = 0;
+
+    if(group)
+    {
+        group->awake &= ~(1 << group_index);
+        if(group->awake) return; // others still need the inputs
+    }
+
+    Chip* chip = group ? group->leader() : this;
+    chip->disconnect_inputs((1u << chip->input_links.size()) - 1);
+}
+
+void Chip::wake_lazy()
+{
+    dormant = false;
+
+    if(group)
+    {
+        Chip* leader = group->leader();
+        if(!group->awake) leader->connect_inputs(~0u);
+
+        const uint16_t bit = 1 << group_index;
+        group->awake |= bit;
+        output = (group->lut[leader->inputs] & bit) ? 1 : 0;
+        group->target = (group->target & ~bit) | (output ? bit : 0);
+        return;
+    }
+
+    connect_inputs(~0u);
+    output = evaluate();
+    if(is_disabled()) disconnect_inputs(((1u << input_links.size()) - 1) & ~(1u << enable_pin));
+}
+
+LazyGroup::LazyGroup(const std::vector<Chip*>& c) : chips(c)
+{
+    const uint32_t size = 1u << leader()->input_links.size();
+    lut.resize(size);
+
+    for(int i = 0; i < chips.size(); i++)
+    {
+        Chip* chip = chips[i];
+        chip->group = this;
+        chip->group_index = i;
+
+        for(chip->inputs = 0; chip->inputs < size; chip->inputs++)
+            lut[chip->inputs] |= chip->evaluate() << i;
+        chip->inputs = 0;
+    }
+}
+
+void LazyGroup::start()
+{
+    awake = (1u << chips.size()) - 1;
+    for(int i = 0; i < chips.size(); i++)
+        target |= chips[i]->output << i;
+}
+
+void LazyGroup::update_inputs(int mask)
+{
+    Chip* l = leader();
+    l->inputs ^= mask;
+
+    // Same as Chip::update_inputs_lazy, but only for chips where something changes
+    uint32_t changed = (lut[l->inputs] ^ target) & awake;
+    target ^= changed;
+
+    for(; changed; changed &= changed - 1)
+    {
+        Chip* chip = chips[std::countr_zero(changed)];
+        if(chip->pending_event == 0)
+            chip->pending_event = l->circuit->queue_push(chip, chip->delay[chip->output]);
+        else
+            chip->pending_event = 0;
+    }
+}
+
 void Chip::update_inputs_lazy(int mask)
 {
+    if(group)
+    {
+        group->update_inputs(mask);
+        return;
+    }
+
     inputs ^= mask;
 
     if(dormant) return; // some inputs can't be disconnected

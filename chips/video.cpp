@@ -299,10 +299,8 @@ CUSTOM_LOGIC(Video::video) {
 		if(video->desc->scan_mode == PROGRESSIVE)
 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		video->frame_count++;
-
-		// Make sure real time is caught up
-		if(chip->circuit->settings.throttle)
-			while(chip->circuit->rtc.get_usecs() < uint64_t(global_time * 1000000.0 * Circuit::timescale));
+		video->frame_period = global_time - video->last_frame_time;
+		video->last_frame_time = global_time;
 	}
 	// HBLANK rising edge, go to next line
 	else if(mask == HBLANK_MASK && !(chip->inputs & HBLANK_MASK)) {
