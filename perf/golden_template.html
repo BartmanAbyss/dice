@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden game: frame times</title>
+<meta name="claude:search" content="Interactive performance chart of the DICE emulator: the time of every frame of a fixed Monaco GP test game, with the 60 Hz limit and the zones of the game. Zoom, compare builds, and see averages per zone in a table. Also known as a frame time graph or benchmark comparison.">
+<style>
+:root { color-scheme: light; --plane:#f9f9f9; --surface:#fff; --ink:#191919; --ink2:#666; --grid:#e7e7e7; --axis:#c2c2c2; --ring:rgba(11,11,11,.1); --band:#f0f0f0; --critical:#dc3c3d; --good:#006c10;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --plane:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747; --ring:rgba(255,255,255,.1); --band:#242424; --good:#53c556;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; } }
+:root[data-theme=dark] { color-scheme: dark; --plane:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747; --ring:rgba(255,255,255,.1); --band:#242424; --good:#53c556;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1500px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 0; } p { margin: 0; color: var(--ink2); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 18px 0 12px; }
+.card { background: var(--surface); box-shadow: 0 0 0 1px var(--ring); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+.head { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+select, button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 10px; }
+button { cursor: pointer; } button:hover { background: var(--band); } :focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.builds { display: flex; flex-wrap: wrap; gap: 6px 18px; } .builds label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
+.key { width: 18px; height: 0; border-top: 3px solid; border-radius: 2px; flex: none; }
+.plot { position: relative; } canvas { display: block; width: 100%; touch-action: pan-y; } #main { cursor: crosshair; } #over { cursor: ew-resize; }
+#tip { position: absolute; top: 50px; display: none; pointer-events: none; z-index: 2; background: var(--surface); box-shadow: 0 0 0 1px var(--ring), 0 6px 20px rgba(0,0,0,.18); border-radius: 8px; padding: 10px; width: 290px; }
+#tip .row { display: flex; gap: 8px; align-items: center; } #tip b { font-variant-numeric: tabular-nums; min-width: 62px; text-align: right; } #tip span.n { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tip .top { display: flex; gap: 10px; margin-bottom: 8px; } #tip img { width: 90px; height: 120px; border-radius: 4px; } #tip .top div { color: var(--ink2); } #tip .top strong { color: var(--ink); display: block; }
+.scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th, td { padding: 6px 12px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { font-weight: 500; color: var(--ink2); } th:first-child, td:first-child { text-align: left; } tr:first-child td { font-weight: 600; } td small { color: var(--ink2); margin-left: 6px; } td small.good { color: var(--good); } td small.bad { color: var(--critical); }
+.zone { cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Golden game: frame times</h1>
+<p id="sub"></p>
+<div class="controls">
+  <label>Show <select id="range"></select></label>
+  <label>Compare with <select id="ref"></select></label>
+  <button id="reset">Whole game</button>
+  <p>Drag to zoom in, scroll wheel zooms, double-click shows everything. * = extended play</p>
+</div>
+<section class="card">
+  <div class="head"><h2>Time per frame in ms</h2><div class="builds" id="builds"></div></div>
+  <div class="plot"><canvas id="main" height="420" tabindex="0" aria-label="Time per frame. Left and right arrow keys move the cursor, plus and minus zoom."></canvas><div id="tip"></div></div>
+  <div class="plot" style="margin-top:8px"><canvas id="over" height="54" aria-hidden="true"></canvas></div>
+</section>
+<section class="card" id="diffcard">
+  <div class="head"><h2 id="difftitle"></h2><p>Below zero is faster</p></div>
+  <div class="plot"><canvas id="diff" height="170" aria-hidden="true"></canvas></div>
+</section>
+<section class="card">
+  <div class="head"><h2>By zone</h2><label>Show <select id="metric"><option value="avg">average (ms)</option><option value="p99">99% of the frames are faster than (ms)</option><option value="max">slowest frame (ms)</option><option value="over">frames over the limit</option></select></label></div>
+  <div class="scroll"><table id="table"></table></div>
+</section>
+</main>
+<script type="module">
+const DATA = /*DATA*/null;
+const LIMIT = 1000 / 60, SKIP = 10; // the first frames include the start of the program
+const $ = id => document.getElementById(id), { game, builds } = DATA, N = game.score.length;
+const color = i => getComputedStyle(document.documentElement).getPropertyValue(`--s${i % 8 + 1}`).trim(), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const el = (tag, text, cls) => { const e = document.createElement(tag); if(text != null) e.textContent = text; if(cls) e.className = cls; return e; };
+const seconds = f => f / 59.42;
+// "Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz" -> "i7-8700K"
+for(const b of builds) b.label = `${b.name}, ${b.cpu.replace(/\((R|TM)\)|AMD|Intel|Ryzen( Threadripper)?( \d)?(?= )|Core(?= )|\d+-Core.*|CPU.*|Processor.*|@.*/g, '').trim()}`;
+const zones = game.zones.map(([start, name], i) => ({ start, name, end: i + 1 < game.zones.length ? game.zones[i + 1][0] : N }));
+const zoneAt = f => zones.findLast(z => z.start <= f);
+let view = [SKIP, N], cursor = null, drag = null;
+const shown = new Set(builds.map((_, i) => i).filter(i => i == 0 || i >= builds.length - 3)); // the first one and the latest
+let ref = 0;
+const last = builds[builds.length - 1];
+$('sub').textContent = `Monaco GP, always the same game: ${N} frames, ${Math.round(seconds(N))} seconds. At 60 Hz, a frame must not take longer than ${LIMIT.toFixed(1)} ms. Each time is the fastest of ${last.runs.length} runs.`;
+
+// running sums, for averages of any range
+const sums = builds.map(b => { const s = new Float64Array(N + 1); for(let i = 0; i < N; i++) s[i + 1] = s[i] + (b.ms[i] ?? 0); return s; });
+const average = (b, a, e) => (sums[b][e] - sums[b][a]) / (e - a);
+
+builds.forEach((b, i) => {
+  const label = el('label'), box = el('input'), key = el('span', null, 'key');
+  box.type = 'checkbox'; box.checked = shown.has(i); key.dataset.i = i;
+  box.onchange = () => { box.checked ? shown.add(i) : shown.delete(i); draw(); };
+  label.title = `${b.date}, ${b.cpu}, ${b.commit}${b.changed ? ' with changes' : ''}`;
+  label.append(box, key, el('span', b.label)); $('builds').append(label);
+  const o = el('option', b.label); o.value = i; $('ref').append(o);
+});
+$('ref').onchange = e => { ref = +e.target.value; draw(); };
+const option = (name, value) => { const o = el('option', name); o.value = value; $('range').append(o); };
+option('Selection', ''); $('range').options[0].hidden = true;
+option('Whole game', `${SKIP},${N}`);
+zones.forEach(z => option(`${Math.round(seconds(z.start))} s: ${z.name}`, `${Math.max(z.start, SKIP)},${z.end}`));
+$('range').onchange = e => { view = e.target.value.split(',').map(Number); draw(); };
+$('reset').onclick = () => { view = [SKIP, N]; draw(); };
+$('metric').onchange = () => table();
+
+const L = 44, R = 12; // margins of the plots
+function setup(id) {
+  const c = $(id), w = c.clientWidth, h = +c.getAttribute('data-h') || +c.getAttribute('height'), d = devicePixelRatio || 1;
+  c.setAttribute('data-h', h); c.width = w * d; c.height = h * d; c.style.height = h + 'px';
+  const g = c.getContext('2d'); g.scale(d, d); g.font = '12px system-ui, "Segoe UI", sans-serif'; g.lineJoin = 'round'; return { g, w, h };
+}
+const X = (f, w, v = view) => L + (f - v[0]) / (v[1] - v[0]) * (w - L - R);
+const F = (x, w, v = view) => Math.max(v[0], Math.min(v[1] - 1, Math.floor(v[0] + (x - L) / (w - L - R) * (v[1] - v[0]))));
+
+// Calls f(x, first frame, end frame) for each column of pixels, or for each frame if there are fewer of them
+function columns(w, f, v = view) {
+  const n = v[1] - v[0], pixels = w - L - R;
+  if(n <= pixels) for(let i = v[0]; i < v[1]; i++) f(X(i + .5, w, v), i, i + 1);
+  else for(let p = 0; p < pixels; p++) { const a = Math.floor(v[0] + p * n / pixels); f(L + p, a, Math.max(a + 1, Math.floor(v[0] + (p + 1) * n / pixels))); }
+}
+function series(g, w, Y, i, v = view, width = 2) {
+  const ms = builds[i].ms, lines = v[1] - v[0] > w - L - R, top = [], bottom = [], middle = [];
+  columns(w, (x, a, e) => { let lo = 1e9, hi = 0; for(let k = a; k < e; k++) { lo = Math.min(lo, ms[k]); hi = Math.max(hi, ms[k]); } top.push([x, Y(hi)]); bottom.push([x, Y(lo)]); middle.push([x, Y(average(i, a, e))]); }, v);
+  const path = p => p.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.strokeStyle = g.fillStyle = color(i);
+  if(lines) { g.globalAlpha = .22; g.beginPath(); path(top); bottom.reverse(); bottom.forEach(([x, y]) => g.lineTo(x, y)); g.fill(); g.globalAlpha = 1; }
+  g.lineWidth = width; g.beginPath(); path(middle); g.stroke();
+}
+function grid(g, w, Y, ticks, format) {
+  g.lineWidth = 1; g.textAlign = 'right'; g.textBaseline = 'middle';
+  for(const t of ticks) { const y = Math.round(Y(t)) + .5; g.strokeStyle = t == 0 ? css('--axis') : css('--grid'); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillStyle = css('--ink2'); g.fillText(format(t), L - 8, y); }
+}
+function timeAxis(g, w, y) {
+  const s = seconds(view[1] - view[0]), step = [.05, .1, .2, .5, 1, 2, 5, 10, 20].find(x => s / x <= w / 90) ?? 20;
+  g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = css('--ink2');
+  for(let t = Math.ceil(seconds(view[0]) / step) * step; t <= seconds(view[1]); t += step) { const x = X(t * 59.42, w); if(x > L + 12 && x < w - R - 18) g.fillText(`${+t.toFixed(2)} s`, x, y); }
+}
+function zoneBands(g, w, y0, y1, labels) {
+  const bands = zones.map((z, i) => ({ z, i, a: Math.max(X(z.start, w), L), b: Math.min(X(z.end, w), w - R) })).filter(({ a, b }) => b > a);
+  g.fillStyle = css('--band');
+  for(const { i, a, b } of bands) if(i % 2) g.fillRect(a, y0, b - a, y1 - y0);
+  if(!labels) return;
+  // Names that don't fit go to a second row, where they may be wider than the zone
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = css('--ink2');
+  let end = 0;
+  for(const { z, a, b } of bands) {
+    const short = z.name.replace(', extended', '*').replace('Normal road', 'Road').replace('Rough road', 'Rough').replace('Slippery', 'Slip'), x = (a + b) / 2, half = g.measureText(short).width / 2;
+    if(g.measureText(z.name).width < b - a - 8) g.fillText(z.name, x, y0 + 12);
+    else if(b - a > 3 && x - half > end + 4 && x + half < w) { g.fillText(short, x, y0 + 29); end = x + half; }
+  }
+}
+function draw() {
+  document.querySelectorAll('.key').forEach(k => k.style.borderColor = color(+k.dataset.i));
+  $('ref').value = ref;
+  const wanted = view.join(); $('range').value = [...$('range').options].some(o => o.value == wanted) ? wanted : '';
+  { // main chart
+    const { g, w, h } = setup('main'), top = 42, bottom = h - 24;
+    let max = LIMIT * 1.15;
+    for(const i of shown) for(let f = view[0]; f < view[1]; f++) max = Math.max(max, builds[i].ms[f] * 1.05);
+    const Y = v => bottom - v / max * (bottom - top), step = max > 60 ? 20 : max > 30 ? 10 : 5;
+    zoneBands(g, w, 0, bottom, true);
+    grid(g, w, Y, Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step), t => t);
+    g.save(); g.beginPath(); g.rect(L, top, w - L - R, bottom - top); g.clip();
+    for(const i of shown) series(g, w, Y, i);
+    g.restore();
+    g.strokeStyle = css('--critical'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, Y(LIMIT)); g.lineTo(w - R, Y(LIMIT)); g.stroke();
+    g.font = '600 12px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+    const text = `60 Hz limit, ${LIMIT.toFixed(1)} ms`; g.fillStyle = css('--surface'); g.fillRect(L + 4, Y(LIMIT) - 19, g.measureText(text).width + 8, 16); g.fillStyle = css('--ink'); g.fillText(text, L + 8, Y(LIMIT) - 4);
+    g.font = '12px system-ui, "Segoe UI", sans-serif';
+    timeAxis(g, w, bottom + 7);
+    if(drag?.id == 'main') { g.fillStyle = css('--s1'); g.globalAlpha = .18; const a = X(drag.from, w), b = X(drag.to, w); g.fillRect(Math.min(a, b), top, Math.abs(b - a), bottom - top); g.globalAlpha = 1; }
+    if(cursor != null) {
+      const x = X(cursor + .5, w); g.strokeStyle = css('--ink2'); g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke();
+      for(const i of shown) { g.fillStyle = css('--surface'); g.beginPath(); g.arc(x, Y(builds[i].ms[cursor]), 6, 0, 7); g.fill(); g.fillStyle = color(i); g.beginPath(); g.arc(x, Y(builds[i].ms[cursor]), 4, 0, 7); g.fill(); }
+    }
+  }
+  { // overview
+    const { g, w, h } = setup('over'), all = [SKIP, N], list = [...shown].slice(-1);
+    for(const i of list) { let max = LIMIT; for(let f = SKIP; f < N; f++) max = Math.max(max, builds[i].ms[f]); series(g, w, v => h - 4 - v / max * (h - 8), i, all, 1); }
+    const a = X(view[0], w, all), b = X(view[1], w, all); g.fillStyle = css('--plane'); g.globalAlpha = .75; g.fillRect(L, 0, a - L, h); g.fillRect(b, 0, w - R - b, h); g.globalAlpha = 1;
+    g.strokeStyle = css('--ink2'); g.lineWidth = 1; g.strokeRect(a + .5, .5, Math.max(2, b - a - 1), h - 1);
+  }
+  const others = [...shown].filter(i => i != ref);
+  $('diffcard').style.display = others.length ? '' : 'none';
+  if(others.length) { // difference
+    $('difftitle').textContent = `Difference to "${builds[ref].label}" in ms`;
+    const { g, w, h } = setup('diff'), points = others.map(i => { const p = [], n = Math.max(1, Math.round((view[1] - view[0]) / 400)); columns(w, (x, a, e) => { a = Math.max(0, a - n); e = Math.min(N, e + n); p.push([x, average(i, a, e) - average(ref, a, e)]); }); return p; });
+    let max = .5; points.flat().forEach(([, v]) => max = Math.max(max, Math.abs(v) * 1.1));
+    const step = [.2, .5, 1, 2, 5, 10, 20].find(s => max / s < 3.5) ?? 50, Y = v => (h - 24) / 2 - v / max * ((h - 24) / 2 - 4), ticks = [];
+    for(let t = -Math.floor(max / step) * step; t <= max; t += step) ticks.push(+t.toFixed(2));
+    zoneBands(g, w, 0, h - 24, false); grid(g, w, Y, ticks, t => (t > 0 ? '+' : '') + t); timeAxis(g, w, h - 17);
+    points.forEach((p, k) => { g.strokeStyle = color(others[k]); g.lineWidth = 2; g.beginPath(); p.forEach(([x, v], n) => n ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v))); g.stroke(); });
+    if(cursor != null) { const x = X(cursor + .5, w); g.strokeStyle = css('--ink2'); g.lineWidth = 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h - 24); g.stroke(); }
+  }
+  tip(); table();
+}
+function tip() {
+  const t = $('tip');
+  if(cursor == null || drag) { t.style.display = 'none'; return; }
+  t.replaceChildren(); t.style.display = 'block';
+  const head = el('div', null, 'top'), img = el('img'), info = el('div');
+  img.alt = ''; img.src = 'data:image/jpeg;base64,' + game.pictures[Math.max(0, Math.min(game.pictures.length - 1, Math.round(seconds(cursor)) - 1))];
+  info.append(el('strong', zoneAt(cursor).name), el('div', `${seconds(cursor).toFixed(2)} s`), el('div', `Frame ${cursor}`), el('div', `Score ${game.score[cursor]}`));
+  head.append(img, info); t.append(head);
+  for(const i of shown) { const row = el('div', null, 'row'), key = el('span', null, 'key'); key.style.borderColor = color(i); row.append(key, el('b', `${builds[i].ms[cursor].toFixed(1)} ms`), el('span', builds[i].label, 'n')); t.append(row); }
+  const w = $('main').clientWidth, x = X(cursor + .5, w); t.style.left = (x + 310 > w ? x - 304 : x + 14) + 'px';
+}
+function table() {
+  const metric = $('metric').value, names = [...new Set(zones.map(z => z.name))], list = [...shown];
+  const values = (i, name) => { const v = []; for(const z of zones) if(!name || z.name == name) for(let f = Math.max(z.start, SKIP); f < z.end; f++) v.push(builds[i].ms[f]); return v; };
+  const calc = v => metric == 'avg' ? v.reduce((a, b) => a + b, 0) / v.length : metric == 'max' ? Math.max(...v) : metric == 'over' ? v.filter(x => x > LIMIT).length : v.sort((a, b) => a - b)[Math.floor(v.length * .99)];
+  const t = $('table'); t.replaceChildren();
+  const head = el('tr'); head.append(el('th', 'Zone'), el('th', 'Frames')); for(const i of list) head.append(el('th', builds[i].label)); const h = el('thead'); h.append(head);
+  const body = el('tbody');
+  for(const name of [null, ...names]) {
+    const row = el('tr'), first = el('td'); row.append(first);
+    if(name) { const b = el('button', name, 'zone'); b.title = 'Show this zone'; b.onclick = () => { const z = zones.filter(z => z.name == name).sort((a, b) => b.end - b.start - a.end + a.start)[0]; view = [Math.max(z.start, SKIP), z.end]; draw(); scrollTo({ top: 0, behavior: 'smooth' }); }; first.append(b); } else first.textContent = 'Whole game';
+    row.append(el('td', values(ref, name).length));
+    const base = calc(values(ref, name));
+    for(const i of list) {
+      const v = calc(values(i, name)), cell = el('td', metric == 'over' ? v : v.toFixed(1));
+      if(i != ref) { const d = v - base; cell.append(el('small', Math.abs(d) < .05 ? '±0' : (d > 0 ? '▲ +' : '▼ −') + (metric == 'over' ? Math.abs(d) : Math.abs(d).toFixed(1)), Math.abs(d) < .05 ? '' : d > 0 ? 'bad' : 'good')); }
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  t.append(h, body);
+}
+const zoom = (factor, center) => { const n = Math.max(20, Math.min(N - SKIP, (view[1] - view[0]) * factor)), k = (center - view[0]) / (view[1] - view[0]); let a = Math.round(center - k * n); a = Math.max(SKIP, Math.min(N - Math.round(n), a)); view = [a, Math.min(N, a + Math.round(n))]; draw(); };
+const main = $('main'), over = $('over'), at = (e, c, v) => F(e.clientX - c.getBoundingClientRect().left, c.clientWidth, v);
+main.onpointerdown = e => { drag = { id: 'main', from: at(e, main), to: at(e, main) }; main.setPointerCapture(e.pointerId); };
+main.onpointermove = e => { cursor = at(e, main); if(drag) drag.to = cursor; draw(); };
+main.onpointerup = () => { if(drag && Math.abs(drag.to - drag.from) >= 10) view = [Math.min(drag.from, drag.to), Math.max(drag.from, drag.to) + 1]; drag = null; draw(); };
+main.onpointercancel = () => { drag = cursor = null; draw(); };
+main.onpointerleave = () => { if(!drag) { cursor = null; draw(); } };
+main.ondblclick = () => { view = [SKIP, N]; draw(); };
+main.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.25 : .8, at(e, main)); }, { passive: false });
+main.onkeydown = e => {
+  const step = Math.max(1, Math.round((view[1] - view[0]) / 200));
+  if(e.key == 'ArrowLeft' || e.key == 'ArrowRight') cursor = Math.max(view[0], Math.min(view[1] - 1, (cursor ?? view[0]) + (e.key == 'ArrowLeft' ? -step : step)));
+  else if(e.key == '+' || e.key == '-') { zoom(e.key == '+' ? .5 : 2, cursor ?? (view[0] + view[1]) / 2); return; } else if(e.key == 'Escape') view = [SKIP, N]; else return;
+  e.preventDefault(); draw();
+};
+const pan = e => { const f = at(e, over, [SKIP, N]), n = view[1] - view[0], a = Math.max(SKIP, Math.min(N - n, Math.round(f - n / 2))); view = [a, a + n]; draw(); };
+over.onpointerdown = e => { over.setPointerCapture(e.pointerId); drag = { id: 'over' }; pan(e); }; over.onpointermove = e => { if(drag?.id == 'over') pan(e); }; over.onpointerup = () => { drag = null; draw(); };
+addEventListener('resize', draw); new MutationObserver(draw).observe(document.documentElement, { attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+draw();
+</script>
+</body>
+</html>

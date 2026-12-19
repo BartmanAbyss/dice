@@ -31,7 +31,7 @@ GameConfig::GameConfig(const CircuitDesc* desc, const char* name)
     for(const SubcircuitDesc& d : desc->get_sub_circuits())
         has_config |= addSettings(d.desc());
 
-    if(has_config) load();
+    if(has_config && Settings::use_files) load();
 }
 
 // Find all DIP switches and potentiometers in a circuit desc, append to game configuration

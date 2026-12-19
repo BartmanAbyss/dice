@@ -159,7 +159,7 @@ struct MainWindow {
 		auto config_path = configpath() / "dice";
 		std::filesystem::create_directories(config_path);
 		settings.filename = (config_path / "settings.cfg").string();
-		settings.load();
+		if(Settings::use_files) settings.load();
 		/*
 				onClose = &Application::quit;
 
@@ -633,8 +633,12 @@ int main(int argc, char** argv)
 	HeadlessOptions headless;
 	for(int i = 2; i < argc; i++)
 		headless.parse(argc, argv, i);
-	if(headless.enabled())
+	if(headless.enabled()) {
 		log_max_lines = SIZE_MAX; // keep everything for -log
+		Settings::use_files = !headless.defaults;
+		Circuit::connection_overrides = headless.connections;
+		Circuit::game_traces = !headless.vcd.empty(); // they are slow
+	}
 
 	// Setup SDL
 	// [If using SDL_MAIN_USE_CALLBACKS: all code below until the main loop starts would likely be your SDL_AppInit() function]
@@ -795,7 +799,7 @@ if(argc > 1) {
 	}
 
 	if(headless.enabled()) {
-		enable_debugger = !headless.vcd.empty();
+		enable_debugger = !headless.vcd.empty() || !headless.probes.empty();
 		extra_traces.insert(headless.probes.begin(), headless.probes.end());
 		main_window->settings.throttle = false;
 		main_window->save_settings = false;

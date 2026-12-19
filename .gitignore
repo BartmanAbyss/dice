@@ -3,3 +3,4 @@ build
 *.user
 *.vcd
 /imgui.ini
+/perf/golden.html

@@ -31,6 +31,7 @@ struct KeyAssignment
 struct Settings : nall::configuration
 {
     std::string filename;
+    static inline bool use_files = true; // false: only use the defaults, for reproducible headless runs
     unsigned num_mice;
 
     bool pause, throttle;

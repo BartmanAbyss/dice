@@ -22,13 +22,29 @@ bool HeadlessOptions::parse(int argc, char** argv, int& i) {
 	if(auto v = value("-interval")) { interval_ms = atof(v); return true; }
 	if(auto v = value("-vcd")) { vcd = v; return true; }
 	if(auto v = value("-log")) { log = v; return true; }
-	if(auto v = value("-probe")) {
-		std::string name = v;
+	if(strcmp(argv[i], "-defaults") == 0) { defaults = true; return true; }
+	if(auto v = value("-frames")) { frames = v; return true; }
+
+	auto parse_signal = [](const std::string& name) -> DebugNet {
 		auto comma = name.rfind(',');
 		if(comma == std::string::npos)
-			probes.push_back({ .name = name, .chip = name, .pin = 0 }); // net
+			return { .name = name, .chip = name, .pin = 0 }; // net
+		return { .name = name, .chip = name.substr(0, comma), .pin = (uint8_t)atoi(name.c_str() + comma + 1) };
+	};
+	if(auto v = value("-probe")) {
+		probes.push_back(parse_signal(v));
+		return true;
+	}
+	if(auto v = value("-connect")) {
+		const std::string text = v;
+		const auto equals = text.find('=');
+		const auto input = parse_signal(text.substr(0, equals));
+		auto source = parse_signal(equals == std::string::npos ? "" : text.substr(equals + 1));
+		if(source.chip == "VCC" || source.chip == "GND") source = { .chip = "_" + source.chip, .pin = 1 };
+		if(input.pin == 0 || source.chip.empty())
+			log_print("ERROR: can't understand -connect {}, expected e.g. B77.IC14,13=VCC", v);
 		else
-			probes.push_back({ .name = name, .chip = name.substr(0, comma), .pin = (uint8_t)atoi(name.c_str() + comma + 1) });
+			connections.push_back({ input.chip, input.pin, source.chip, source.pin });
 		return true;
 	}
 	if(auto v = value("-key")) {
@@ -103,8 +119,32 @@ static bool write_vcd(const std::string& filename, const Circuit& circuit) {
 	return true;
 }
 
+// The current value of each probe, in the order of the options
+static std::vector<const std::vector<DebugEvent>*> find_probes(const std::vector<DebugNet>& probes, const Circuit& circuit) {
+	std::vector<const std::vector<DebugEvent>*> result;
+	for(const auto& probe : probes) {
+		const auto& traces = circuit.debug_traces;
+		auto it = std::find_if(traces.begin(), traces.end(), [&](const auto& t) { return t->name == probe.name; });
+		result.push_back(it != traces.end() ? &(*it)->events[0].events : nullptr);
+	}
+	return result;
+}
+
 int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video, int width, int height) {
 	int result = 0;
+
+	struct Frame { uint64_t emulated; uint64_t real; std::string probes; };
+	std::vector<Frame> frames;
+	if(!options.frames.empty()) {
+		frames.reserve(size_t(options.run_ms / 10));
+		frames.push_back({ circuit.global_time, SDL_GetTicksNS(), {} });
+		video.on_frame = [&, probes = find_probes(options.probes, circuit)] {
+			Frame frame{ circuit.global_time, SDL_GetTicksNS(), {} };
+			for(const auto* events : probes) // empty if the signal didn't change yet
+				frame.probes += !events || events->empty() ? "," : events->back().value ? ",1" : ",0";
+			frames.push_back(std::move(frame));
+		};
+	}
 
 	const bool intermediate = options.interval_ms > 0 && !options.screenshot.empty();
 	const double step_ms = intermediate ? options.interval_ms : options.run_ms;
@@ -131,7 +171,22 @@ int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video,
 			if(!write_screenshot(filename, video.get_output(), width, height)) result = 1;
 		}
 	}
+	video.on_frame = nullptr;
 	log_print("Headless: ran {} ms, {} frames", options.run_ms, video.frame_count);
+
+	if(!options.frames.empty()) {
+		if(FILE* file = fopen(options.frames.c_str(), "w")) {
+			fprintf(file, "emulated_ms,frame_ms");
+			for(const auto& probe : options.probes) fprintf(file, ",\"%s\"", probe.name.c_str());
+			fprintf(file, "\n");
+			for(size_t i = 1; i < frames.size(); i++)
+				fprintf(file, "%.3f,%.4f%s\n", frames[i].emulated * Circuit::timescale * 1e3, (frames[i].real - frames[i - 1].real) * 1e-6, frames[i].probes.c_str());
+			fclose(file);
+		} else {
+			log_print("ERROR: can't write {}", options.frames);
+			result = 1;
+		}
+	}
 
 	if(!options.screenshot.empty() && !write_screenshot(options.screenshot, video.get_output(), width, height)) {
 		log_print("ERROR: can't write {}", options.screenshot);

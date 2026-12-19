@@ -6,6 +6,7 @@ class Video;
 #include "../chip_desc.h"
 #include "../video_desc.h"
 #include "../settings.h"
+#include <functional>
 
 class Video
 {
@@ -57,6 +58,7 @@ public:
     uint32_t frame_count;
     uint64_t last_frame_time{}; // emulated time when the last frame was completed
     uint64_t frame_period{}; // emulated time between the last two frames
+    std::function<void()> on_frame; // called after each completed frame
     enum VideoPins { HBLANK_PIN = 9, VBLANK_PIN = 10 };
 
     Video();

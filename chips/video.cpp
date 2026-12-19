@@ -384,6 +384,7 @@ CUSTOM_LOGIC(Video::video) {
 		video->frame_count++;
 		video->frame_period = global_time - video->last_frame_time;
 		video->last_frame_time = global_time;
+		if(video->on_frame) video->on_frame();
 	}
 	// HBLANK rising edge, go to next line
 	else if(mask == HBLANK_MASK && !(chip->inputs & HBLANK_MASK)) {

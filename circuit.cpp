@@ -113,6 +113,7 @@ public:
     void createTraces(const CircuitDesc* desc);
     
     void findConnections(std::string prefix, const CircuitDesc* desc);
+    void applyOverrides();
     void makeAllConnections();
 
     const std::string getOutputInfo(const Chip* chip)
@@ -163,9 +164,12 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
     for(const SubcircuitDesc& d : desc->get_sub_circuits())
         converter.findConnections(d.prefix, d.desc());
 
+    converter.applyOverrides();
+
     if(enable_debugger) {
         debug_connections = std::move(converter.debug_connections); // before createTraces
-        converter.createTraces(desc);
+        if(game_traces)
+            converter.createTraces(desc);
         if(extra_desc)
             converter.createTraces(extra_desc);
         debug_chips = std::move(converter.debug_chips);
@@ -391,6 +395,36 @@ void CircuitBuilder::createChips(std::string prefix, const CircuitDesc* desc)
         }
 
         createChip(instance.chip, prefix + instance.name, (void*)instance.custom_data, queue_size, subcycle_size);
+    }
+}
+
+// Replaces connections of the netlist
+void CircuitBuilder::applyOverrides()
+{
+    for(const ConnectionOverride& o : Circuit::connection_overrides)
+    {
+        const size_t old_size = connection_list_in.size();
+        for(size_t i = connection_list_in.size(); i-- > 0;)
+        {
+            const auto range = chip_map.equal_range(o.chip);
+            const bool same = connection_list_in[i].first == o.pin &&
+                std::any_of(range.first, range.second, [&](const auto& c) { return c.second == connection_list_in[i].second; });
+            if(!same) continue;
+            connection_list_in.erase(connection_list_in.begin() + i);
+            connection_list_out.erase(connection_list_out.begin() + i);
+        }
+        std::erase_if(debug_connections, [&](const auto& c) { return c.inChip == o.chip && c.inPin == o.pin; });
+
+        std::string source = o.source_chip;
+        uint8_t source_pin = o.source_pin;
+        if(source_pin == 0)
+            if(auto it = std::find_if(debug_nets.begin(), debug_nets.end(), [&](const auto& n) { return n.name == source; }); it != debug_nets.end()) {
+                source = it->chip;
+                source_pin = it->pin;
+            }
+
+        if(connection_list_in.size() == old_size || !findConnection(source, source_pin, o.chip, o.pin))
+            log_print("ERROR: can't connect {},{} to {}", o.chip, o.pin, o.source_chip);
     }
 }
 

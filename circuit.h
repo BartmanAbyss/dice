@@ -69,6 +69,9 @@ struct DebugNet {
     auto operator<=>(const DebugNet&) const = default;
 };
 
+// Connects an input to something else than in the netlist, for tests
+struct ConnectionOverride { std::string chip; uint8_t pin; std::string source_chip; uint8_t source_pin; };
+
 class Circuit
 {
 public:
@@ -96,6 +99,9 @@ public:
     std::vector<DebugConnection> debug_connections;
 	std::vector<DebugNet> debug_nets;
 	std::vector<DebugChip> debug_chips;
+
+    static inline std::vector<ConnectionOverride> connection_overrides;
+    static inline bool game_traces = true; // false: with the debugger on, only trace extra_desc
 
 	Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc, const CircuitDesc* extra_desc, bool enable_debugger, const char* name);
     ~Circuit();
