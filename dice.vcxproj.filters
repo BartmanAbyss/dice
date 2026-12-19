@@ -527,6 +527,9 @@
     <ClCompile Include="chips\7427.cpp">
       <Filter>chips</Filter>
     </ClCompile>
+    <ClCompile Include="chips\74259.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
     <ClCompile Include="chips\74279.cpp">
       <Filter>chips</Filter>
     </ClCompile>

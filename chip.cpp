@@ -751,7 +751,11 @@ void Chip::wake_lazy()
     if(group)
     {
         Chip* leader = group->leader();
-        if(!group->awake) leader->connect_inputs(~0u);
+        if(!group->awake)
+        {
+            leader->connect_inputs(~0u);
+            if(leader->is_disabled()) leader->disconnect_inputs(leader->disabled_inputs);
+        }
 
         const uint16_t bit = 1 << group_index;
         group->awake |= bit;
@@ -775,6 +779,7 @@ LazyGroup::LazyGroup(const std::vector<Chip*>& c) : chips(c)
         Chip* chip = chips[i];
         chip->group = this;
         chip->group_index = i;
+        leader()->disabled_inputs &= chip->disabled_inputs; // must be irrelevant for all of them
 
         for(chip->inputs = 0; chip->inputs < size; chip->inputs++)
             lut[chip->inputs] |= chip->evaluate() << i;
@@ -794,6 +799,11 @@ void LazyGroup::update_inputs(int mask)
     Chip* l = leader();
     l->inputs ^= mask;
 
+    if(!awake) return; // some inputs can't be disconnected
+
+    const bool disabled = l->is_disabled();
+    if(!disabled && l->disconnected) l->connect_inputs(~0u);
+
     // Same as Chip::update_inputs_lazy, but only for chips where something changes
     uint32_t changed = (lut[l->inputs] ^ target) & awake;
     target ^= changed;
@@ -808,6 +818,8 @@ void LazyGroup::update_inputs(int mask)
         else
             chip->cancel_lazy();
     }
+
+    if(disabled && (mask >> l->enable_pin) & 1) l->disconnect_inputs(l->disabled_inputs);
 }
 
 void Chip::update_inputs_lazy(int mask)

@@ -179,7 +179,7 @@ template<> inline CircuitDescType CircuitDesc::GetType<OptimizationHintDesc>() {
 template<> inline CircuitDescType CircuitDesc::GetType<SubcircuitDesc>() { return SUB_CIRCUIT; }
 template<> inline CircuitDescType CircuitDesc::GetType<TraceDesc>() { return TRACE_; }
 
-constexpr int lazy_enable_pins(int pin1, int pin2 = 0) { return (1 << pin1) | (pin2 ? 1 << pin2 : 0); }
+template<typename... T> constexpr int lazy_enable_pins(T... pins) { return ((1 << pins) | ...); }
 
 #define VCC "_VCC", 1
 #define GND "_GND", 1
@@ -201,7 +201,7 @@ constexpr int lazy_enable_pins(int pin1, int pin2 = 0) { return (1 << pin1) | (p
 #define DISABLE_OPTIMIZATION(chip, pin) CircuitEntry("_DEOPTIMIZER", 1, chip, pin),
 #define OPTIMIZATION_HINT(chip, e, s) CircuitEntry(chip, e, s),
 #define LAZY_EVALUATION(chip) CircuitEntry(chip, 0, 0), // only for combinational chips, see Chip::set_lazy
-// Same, but for gates where the given pin (or a second one, for a different gate of the chip) is mostly at a level that
+// Same, but for gates where the given pin (or pins, one for each gate of the chip) is mostly at a level that
 // forces a constant output, or at least makes some other inputs irrelevant (like a high input of a priority encoder).
 // Those inputs are disconnected then, and everything that only feeds them sleeps.
 #define LAZY_EVALUATION_ENABLE(chip, ...) CircuitEntry(chip, 0, lazy_enable_pins(__VA_ARGS__)),

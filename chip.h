@@ -431,6 +431,7 @@ public:
     int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
     uint32_t find_irrelevant_inputs(int pin, int value) const;
     bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }
+    bool has_same_enable(const Chip& c) const { return enable_pin == c.enable_pin && enable_inactive == c.enable_inactive; }
     void connect_inputs(uint32_t mask);
     void disconnect_inputs(uint32_t mask);
 
@@ -465,7 +466,7 @@ public:
 #endif
 };
 
-// Lazy chips with identical inputs but different outputs, like the bits of a PROM.
+// Lazy chips with identical inputs (and enable pin, if any) but different outputs, like the bits of a PROM.
 // Only the first one (the leader) is connected to the inputs, it looks up all outputs at once.
 struct LazyGroup
 {

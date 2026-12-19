@@ -327,6 +327,7 @@
     <ClCompile Include="chips\7421.cpp" />
     <ClCompile Include="chips\7425.cpp" />
     <ClCompile Include="chips\7427.cpp" />
+    <ClCompile Include="chips\74259.cpp" />
     <ClCompile Include="chips\74279.cpp" />
     <ClCompile Include="chips\7430.cpp" />
     <ClCompile Include="chips\7432.cpp" />

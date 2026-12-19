@@ -86,6 +86,7 @@ extern CHIP_DESC( 74191 );
 extern CHIP_DESC( 74192 );
 extern CHIP_DESC( 74193 );
 extern CHIP_DESC( 74194 );
+extern CHIP_DESC( 74259 );
 extern CHIP_DESC( 74279 );
 extern CHIP_DESC( 74367 );
 extern CHIP_DESC( 74368 );

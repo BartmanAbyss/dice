@@ -223,7 +223,7 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
 
     // Later, this is done when the enable changes
     for(Chip* chip : chips)
-        if(chip->lazy && chip->is_disabled())
+        if(chip->lazy && (!chip->group || chip == chip->group->leader()) && chip->is_disabled())
             chip->disconnect_inputs(chip->disabled_inputs);
 }
 
@@ -249,14 +249,11 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
 
             chips.back()->set_lazy(enable_inputs);
 
-            // With an enable pin, the other inputs are connected individually
-            if(chips.back()->enable_pin < 0)
-            {
-                if(!lazy_desc || lazy_desc->input_pins != d->input_pins || lazy_candidates.back().size() == LazyGroup::MAX_SIZE)
-                    lazy_candidates.emplace_back();
-                lazy_candidates.back().push_back(chips.back());
-                lazy_desc = d;
-            }
+            if(!lazy_desc || lazy_desc->input_pins != d->input_pins || lazy_candidates.back().size() == LazyGroup::MAX_SIZE
+                || !chips.back()->has_same_enable(*lazy_candidates.back().back()))
+                lazy_candidates.emplace_back();
+            lazy_candidates.back().push_back(chips.back());
+            lazy_desc = d;
         }
         else
         {
