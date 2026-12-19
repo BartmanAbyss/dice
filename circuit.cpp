@@ -105,7 +105,7 @@ public:
     CircuitBuilder(Circuit* cir, std::vector<Chip*>& ch) : circuit(cir), chips(ch) { }
 
     void createChips(std::string prefix, const CircuitDesc* desc);
-    void createSpecialChips();
+    void createSpecialChips(const CircuitDesc* desc);
 
 	void createNets(const CircuitDesc* desc);
     void createTraces(const CircuitDesc* desc);
@@ -147,7 +147,7 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
         converter.createNets(d.desc());
 
     // Construct special chips
-    converter.createSpecialChips();
+    converter.createSpecialChips(desc);
 
     // Find and construct all chips
     converter.createChips("", desc);
@@ -243,7 +243,8 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
         }
         else
         {
-            log_print("WARNING: Ignoring LAZY_EVALUATION for {}.{}, its output doesn't only depend on its inputs", name, d->output_pin);
+            if(name != "VIDEO") // only its buffers are lazy
+                log_print("WARNING: Ignoring LAZY_EVALUATION for {}.{}, its output doesn't only depend on its inputs", name, d->output_pin);
             chips.push_back(new Chip(EVENT_QUEUE_SIZE, SUBCYCLE_SIZE, circuit, d, custom));
         }
 #ifdef _DEBUG
@@ -278,7 +279,7 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
     }
 }
 
-void CircuitBuilder::createSpecialChips()
+void CircuitBuilder::createSpecialChips(const CircuitDesc* desc)
 {
     // Construct special chips
     chips.push_back(new Chip(1, 64, circuit, chip__VCC));
@@ -291,7 +292,10 @@ void CircuitBuilder::createSpecialChips()
     chip_map.insert( std::pair<std::string, ChipDescPair>("_DEOPTIMIZER", ChipDescPair(chips.back(), chip__DEOPTIMIZER)) );
 
     // Create Video & Audio chips
-    createChip(chip_VIDEO, "VIDEO", &circuit->video, 8, 64);
+    int video_queue_size = 8;
+    for(const OptimizationHintDesc& hint : desc->get_hints())
+        if(hint.chip == std::string("VIDEO")) video_queue_size = hint.queue_size;
+    createChip(chip_VIDEO, "VIDEO", &circuit->video, video_queue_size, 64);
     createChip(chip_AUDIO, "AUDIO", &circuit->audio, 8, 64);
 }
 
@@ -591,6 +595,7 @@ void Circuit::run(int64_t run_time)
 		}
 
         const QueueEntry event = queue[--queue_size];
+        if(queue_size) _mm_prefetch((const char*)&queue[queue_size - 1].chip->inputs, _MM_HINT_T0);
         run_time -= event.time - global_time;
         global_time = event.time;
 

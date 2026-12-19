@@ -4,6 +4,8 @@
 
 #include "GL/glew.h"
 
+#include <algorithm>
+
 using phoenix::VerticalLayout;
 using phoenix::Viewport;
 
@@ -139,6 +141,10 @@ void Video::video_init(int width, int height, const Settings::Video& settings) {
 	this->y = y;
 	this->width = width;
 	this->height = height;
+
+	beam.width = horizontal ? width : height;
+	beam.line.assign(beam.width, {});
+	beam.pixels.clear();
 }
 
 void Video::activate() {
@@ -228,22 +234,83 @@ void Video::init_color_lut(const double (*r)[3]) {
 	}
 }
 
+void Video::draw_rgb(Chip* chip) {
+	const int rgb = chip->inputs & (R_MASK | G_MASK | B_MASK);
+	if(!rgb || !scanline_time) return;
+
+	const float level = (chip->inputs & HALF_MASK) ? 0.5f : 1.f;
+	const RgbBeam::Color c{ (rgb & R_MASK) ? level : 0.f, (rgb & G_MASK) ? level : 0.f, (rgb & B_MASK) ? level : 0.f };
+	auto add = [&](int x, float coverage) {
+		auto& p = beam.line[x];
+		p.r += c.r * coverage;
+		p.g += c.g * coverage;
+		p.b += c.b * coverage;
+	};
+
+	const float scale = (float)beam.width / scanline_time;
+	const float start = std::min((current_time - initial_time) * scale, (float)beam.width);
+	const float end = std::min((chip->circuit->global_time - initial_time) * scale, (float)beam.width);
+	const int first = (int)start, last = (int)end;
+
+	if(first == last) {
+		if(first < beam.width) add(first, end - start);
+		return;
+	}
+
+	add(first, first + 1 - start);
+	for(int x = first + 1; x < last; x++)
+		add(x, 1.f);
+	if(last < beam.width) add(last, end - last);
+}
+
+void Video::finish_rgb_line() {
+	const size_t offset = size_t(v_pos) * beam.width;
+	if(beam.pixels.size() < offset + beam.width)
+		beam.pixels.resize(offset + beam.width);
+
+	auto to_byte = [](float f) { return uint32_t(std::min(f, 1.f) * 255.f + .5f); };
+	for(int x = 0; x < beam.width; x++) {
+		auto& p = beam.line[x];
+		beam.pixels[offset + x] = to_byte(p.r) | to_byte(p.g) << 8 | to_byte(p.b) << 16 | 0xff000000;
+		p = {};
+	}
+}
+
+void Video::finish_rgb_frame() {
+	if(!beam.width || !v_size) return;
+	beam.pixels.resize(size_t(v_size) * beam.width);
+
+	if(!beam.texture) glGenTextures(1, &beam.texture);
+	glBindTexture(GL_TEXTURE_2D, beam.texture);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, beam.width, v_size, 0, GL_RGBA, GL_UNSIGNED_BYTE, beam.pixels.data());
+
+	glEnable(GL_TEXTURE_2D);
+	glBegin(GL_QUADS);
+	glColor3f(1.f, 1.f, 1.f);
+	glTexCoord2f(0.f, 0.f); glVertex3f(0.f, 0.f, 0.f);
+	glTexCoord2f(1.f, 0.f); glVertex3f(scanline_time, 0.f, 0.f);
+	glTexCoord2f(1.f, 1.f); glVertex3f(scanline_time, v_size, 0.f);
+	glTexCoord2f(0.f, 1.f); glVertex3f(0.f, v_size, 0.f);
+	glEnd();
+	glDisable(GL_TEXTURE_2D);
+
+	std::fill(beam.pixels.begin(), beam.pixels.end(), 0);
+}
+
 void Video::draw(Chip* chip) {
+	if(desc->monitor_type == RGB) {
+		draw_rgb(chip);
+		return;
+	}
+
 	uint64_t start_time = current_time - initial_time;
 	uint64_t end_time = chip->circuit->global_time - initial_time;
 
 	if((chip->inputs & VIDEO_MASK) || desc->scan_mode == INTERLACED) // Falling edge
 	{
 		float* c = &color[(chip->inputs & VIDEO_MASK) * 3];
-		float rgb[3];
-
-		if(desc->monitor_type == RGB) {
-			const float level = (chip->inputs & HALF_MASK) ? 0.5f : 1.f;
-			rgb[0] = (chip->inputs & R_MASK) ? level : 0.f;
-			rgb[1] = (chip->inputs & G_MASK) ? level : 0.f;
-			rgb[2] = (chip->inputs & B_MASK) ? level : 0.f;
-			c = rgb;
-		}
 
 		glBegin(GL_QUADS);
 		glColor3fv(c);
@@ -294,6 +361,8 @@ CUSTOM_LOGIC(Video::video) {
 			video->v_size = video->v_pos;
 			video->adjust_screen_params();
 		}
+		if(video->desc->monitor_type == RGB)
+			video->finish_rgb_frame();
 		video->draw_overlays();
 		video->swap_buffers();
 		if(video->desc->scan_mode == PROGRESSIVE)
@@ -313,6 +382,8 @@ CUSTOM_LOGIC(Video::video) {
 		}
 
 		video->draw(chip);
+		if(video->desc->monitor_type == RGB)
+			video->finish_rgb_line();
 
 		if(video->desc->scan_mode == INTERLACED)
 			video->v_pos += 2;

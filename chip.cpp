@@ -367,7 +367,13 @@ void Chip::wake_up()
 void Chip::update_inputs(uint32_t mask)
 {
     total_event_count++;
-    
+
+    if(lazy)
+    {
+        update_inputs_lazy(mask);
+        return;
+    }
+
     const uint64_t global_time = circuit->global_time;
 
     //debug_printf("UPDATE INPUTS: chip: %x mask: %d inp: %d t: %lld\n", this, mask, inputs, circuit->global_time);
@@ -377,11 +383,6 @@ void Chip::update_inputs(uint32_t mask)
 		custom_update(this, mask);
 		return;
 	}
-    else if(lazy)
-    {
-        update_inputs_lazy(mask);
-        return;
-    }
     else if(optimization_disabled)
     {
         update_inputs_simple(this, mask);

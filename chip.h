@@ -26,9 +26,9 @@ struct LazyGroup;
 struct ChipDesc;
 class Chip;
 
-enum ChipType { SIMPLE_CHIP = 0, BASIC_CHIP, CUSTOM_CHIP };
+enum ChipType : uint8_t { SIMPLE_CHIP = 0, BASIC_CHIP, CUSTOM_CHIP };
 
-enum ChipState { ACTIVE = 0, PASSIVE, ASLEEP };
+enum ChipState : uint8_t { ACTIVE = 0, PASSIVE, ASLEEP };
 
 struct ChipLink
 {
@@ -312,48 +312,50 @@ class CustomChip : public Chip
 class Chip : public Cycle
 {
 public:
-    Circuit* circuit;
-	
-    int inputs;
+    // Everything that's needed to process an input event of a lazy chip is in this cache line,
+    // there can be more than 50 million of them per second.
+    alignas(64) int inputs;
     int output;
 
-	int event_mask;
-	int prev_output_mask;
-
-	uint64_t delay[2];
-
-  	uint64_t pending_event;
-
-    std::vector<ChipLink> output_links;
-    std::vector<ChipLink> input_links;
-
-	ChipType type;
-	
 	union {
 		uint64_t lut_data;
 		uint32_t* lut;
         void (*custom_update)(Chip* chip, int mask);
 	};
 
+  	uint64_t pending_event;
+	uint64_t delay[2];
+    Circuit* circuit;
+
+    LazyGroup* group = nullptr;     // Set if inputs are processed together with other lazy chips
+
+	ChipType type;
+    ChipState state;
+    bool optimization_disabled;
+    bool lazy = false;              // See set_lazy
+    bool dormant = false;           // No one is listening, output is not up to date
+    int8_t enable_pin = -1;         // Index of the input that can force a constant output
+    int8_t enable_inactive = 0;     // Value of that input that forces it
+    int8_t group_index = 0;
+
+    // This one is needed in addition when the output changes
+    alignas(64) std::vector<ChipLink> output_links;
+    Cycle* current_cycle;
+    uint64_t last_output_event;
+    uint64_t delivered = 0;         // While update_output is running: mask of output links that were already processed
+	int event_mask;
+	int prev_output_mask;
+    uint32_t disconnected = 0;      // Mask of inputs that are not up to date, see set_lazy
+
+    std::vector<ChipLink> input_links;
+
     void* custom_data;
     bool custom_initialized = false;
-    bool optimization_disabled;
 
     // Back off from looking for cycles when that keeps failing, see update_inputs
     unsigned check_skip = 0, check_backoff = 0;
 
-    // Lazy evaluation, see set_lazy
-    bool lazy = false;
-    bool dormant = false;           // No one is listening, output is not up to date
-    int enable_pin = -1;            // Index of the input that can force a constant output
-    int enable_inactive = 0;        // Value of that input that forces it
-    uint32_t disconnected = 0;      // Mask of inputs that are not up to date
-    LazyGroup* group = nullptr;     // Set if inputs are processed together with other lazy chips
-    int group_index = 0;
-    uint64_t delivered = 0;         // While update_output is running: mask of output links that were already processed
-	
     // Begin new stuff
-    ChipState state;
 
     cirque<Event> input_events;
     cirque<uint64_t> input_event_end_time;
@@ -380,12 +382,9 @@ public:
     }
     //std::vector<Cycle> sub_cycles;
     //Cycle sub_cycles[sizeof(allocated_sub_cycles) * 8]; // TODO: Make into vector and autosize to reduce memory usage
-    Cycle* current_cycle;
-
     std::vector<Cycle*> activation_cycles;
 
     std::vector<uint64_t> last_input_event; // Bitmask of cirque indexes where input was updated? or just time? (just time for now)
-    uint64_t last_output_event;
 
     bool visited;
     // End new stuff

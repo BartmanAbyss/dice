@@ -19,8 +19,22 @@ protected:
 
     std::vector<float> color;
 
+    // For RGB monitors. The colors change too often to draw each change with OpenGL, and the three signals
+    // don't change at exactly the same time. So the brightness of each pixel is added up in software.
+    struct RgbBeam {
+        struct Color { float r, g, b, unused; };
+
+        int width = 0;                  // Pixels per line, same as in the output
+        std::vector<Color> line;        // Current line
+        std::vector<uint32_t> pixels;   // Finished lines
+        uint32_t texture = 0;
+    } beam;
+
     void adjust_screen_params();
     void draw(Chip* chip);
+    void draw_rgb(Chip* chip);
+    void finish_rgb_line();
+    void finish_rgb_frame();
     void draw_overlays();
     void init_color_lut(const double (*r)[3]);
     void clear();
