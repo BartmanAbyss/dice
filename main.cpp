@@ -127,7 +127,14 @@ struct MainWindow {
 	Input* input{};
 	Video* video{};
 	Circuit* circuit{};
-	RealTimeClock real_time;
+
+	// Average of the last second, updated more often
+	struct FpsSample { uint64_t usecs; uint32_t frames; };
+	FpsSample fps_samples[4];
+	unsigned num_fps_samples = 0;
+	RealTimeClock fps_time; // since the last sample
+	int fps = -1; // emulated frames per second, -1 if not known yet
+
 	bool save_settings = true;
 
 	// see run_until_refresh
@@ -454,17 +461,37 @@ struct MainWindow {
 		run_while([&] { return emu_time() < end; });
 	}
 
+	// Call this after anything that isn't normal running, e.g. a pause
+	void reset_fps() {
+		num_fps_samples = 0;
+		fps = -1;
+		fps_time = {};
+		video->frame_count = 0;
+	}
+
+	void update_fps() {
+		const auto usecs = fps_time.get_usecs();
+		if(usecs < 250'000) return;
+
+		fps_samples[num_fps_samples++ % std::size(fps_samples)] = { usecs, video->frame_count };
+		fps_time = {};
+		video->frame_count = 0;
+
+		FpsSample sum{};
+		for(unsigned i = 0; i < std::min<unsigned>(num_fps_samples, std::size(fps_samples)); i++) {
+			sum.usecs += fps_samples[i].usecs;
+			sum.frames += fps_samples[i].frames;
+		}
+		fps = (int)std::round(sum.frames * 1e6 / sum.usecs);
+	}
+
 	void run() {
 		input->poll_input();
 
 		if(circuit && !settings.pause) {
 			run_until_refresh();
 
-			if(real_time.get_usecs() > 1'000'000) {
-				log_print("FPS: {}", circuit->video.frame_count);
-				circuit->video.frame_count = 0;
-				real_time += 1'000'000;
-			}
+			update_fps();
 
 			//if(emu_time > 1.56e6) onClose();
 		} else {
@@ -731,6 +758,7 @@ auto start_game = [&](uint64_t time = 0) {
 	if(time)
 		main_window->circuit->run(time);
 	main_window->video->deactivate();
+	main_window->reset_fps();
 };
 
 // named after the net, if there is one
@@ -899,13 +927,19 @@ if(headless.enabled()) {
 			ImGui::DockBuilderFinish(dockspace_id);
 		}
 
-		// Submit dockspace
-		ImGui::DockSpaceOverViewport(dockspace_id, viewport, ImGuiDockNodeFlags_PassthruCentralNode);
-
 		// hides all debugger windows to see the screen, doesn't pause or resume
 		static bool show_debugger = true;
 		if(ImGui::IsKeyPressed(ImGuiKey_F9, false))
 			show_debugger = !show_debugger;
+
+		// Keep the debugger windows below the FPS
+		if(enable_debugger && show_debugger) {
+			ImGui::BeginViewportSideBar("##fps", viewport, ImGuiDir_Up, ImGui::GetFrameHeight(), ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
+			ImGui::End();
+		}
+
+		// Submit dockspace
+		ImGui::DockSpaceOverViewport(dockspace_id, viewport, ImGuiDockNodeFlags_PassthruCentralNode);
 
 		if(enable_debugger && show_debugger) {
 			for(auto& f : run_queue)
@@ -925,6 +959,7 @@ if(headless.enabled()) {
 			if(state == paused) {
 				if(ImGui::Button("> Run", ImVec2(run_button_width, 0))) {
 					state = running;
+					main_window->reset_fps();
 				}
 			} else if(state == running) {
 				if(ImGui::Button("|| Break", ImVec2(run_button_width, 0))) {
@@ -950,6 +985,7 @@ if(headless.enabled()) {
 			ImGui::TextUnformatted("View:");
 			ImGui::SameLine();
 			static uint64_t t_start{}, t_end{};
+			static bool t_end_typed = false; // otherwise t_end is the right edge of the view
 			static float zoom_scale = 1.0f;
 			double time_scale = 3000. / (DELAY_MS(20) * zoom_scale / Circuit::timescale); // we want 20ms in 3000 px
 			//double time_scale = 3000. / (DELAY_US(100) * zoom_scale / Circuit::timescale); // we want 100µs in 3000 px
@@ -957,7 +993,8 @@ if(headless.enabled()) {
 			ImGui::SetNextItemWidth(time_width);
 			static ImGuiWindow* traces_window{};
 			if(ImGui::InputText("##t_start", &s_start, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue)) {
-				t_start = t_end = parse_time(s_start, t_start);
+				t_start = parse_time(s_start, t_start);
+				t_end_typed = false;
 				if(traces_window)
 					traces_window->Scroll.x = (float)t_start * time_scale;
 			}
@@ -967,8 +1004,10 @@ if(headless.enabled()) {
 			ImGui::TextUnformatted("-");
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(time_width);
-			if(ImGui::InputText("##t_end", &s_end, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue))
+			if(ImGui::InputText("##t_end", &s_end, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue)) {
 				t_end = parse_time(s_end, t_end);
+				t_end_typed = t_end > t_start;
+			}
 			if(!ImGui::IsItemActive())
 				s_end = std::format("{:>20} ps", format_number(t_end));
 
@@ -987,7 +1026,8 @@ if(headless.enabled()) {
 				float scroll_x = ImGui::GetScrollX();
 				static double last_time_scale = 0;
 				if(fabsf(scroll_x - last_scroll_x) > 1.0f || time_scale != last_time_scale) {
-					t_start = t_end = scroll_x / time_scale;
+					t_start = scroll_x / time_scale;
+					t_end_typed = false;
 				}
 				last_scroll_x = scroll_x;
 				last_time_scale = time_scale;
@@ -1011,11 +1051,8 @@ if(headless.enabled()) {
 				// Visible time range in cell
 				//t_start = scroll_x / time_scale;
 				// the width also changes without scrolling, e.g. when the window is docked or resized after the first frame
-				static float last_view_width = 0.0f;
-				float view_width = std::max(0.0f, table->InnerClipRect.GetWidth() - ImGui::TableGetCellBgRect(table, 0).GetWidth());
-				if(t_start == t_end || view_width != last_view_width)
-					t_end = (scroll_x + view_width) / time_scale;
-				last_view_width = view_width;
+				if(!t_end_typed)
+					t_end = (scroll_x + std::max(0.0f, table->InnerClipRect.GetWidth() - ImGui::TableGetCellBgRect(table, 0).GetWidth())) / time_scale;
 
 				auto draw_traces = [&](const auto& dt) {
 					for(size_t c = 0; c < dt->events.size(); c++) {
@@ -1374,6 +1411,17 @@ if(headless.enabled()) {
 			}
 		}
 */
+		// FPS, on top of everything
+		if(main_window->circuit) {
+			const bool is_paused = enable_debugger && state != running;
+			const auto text = is_paused ? std::string("Paused") : main_window->fps < 0 ? std::string("FPS: -") : std::format("FPS: {}", main_window->fps);
+			const ImVec2 pos(viewport->Pos.x + style.FramePadding.x, viewport->Pos.y + style.FramePadding.y);
+			const ImVec2 text_size = ImGui::CalcTextSize(text.c_str());
+			auto fps_draw_list = ImGui::GetForegroundDrawList(viewport);
+			fps_draw_list->AddRectFilled(viewport->Pos, ImVec2(pos.x + text_size.x + style.FramePadding.x, pos.y + text_size.y + style.FramePadding.y), IM_COL32(0, 0, 0, 200));
+			fps_draw_list->AddText(pos, IM_COL32_WHITE, text.c_str());
+		}
+
 		// Rendering
 		ImGui::Render();
 		glViewport(0, 0, (int)io.DisplaySize.x, (int)io.DisplaySize.y);
