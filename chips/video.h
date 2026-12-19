@@ -28,6 +28,10 @@ protected:
         std::vector<Color> line;        // Current line
         std::vector<uint32_t> pixels;   // Finished lines
         uint32_t texture = 0;
+
+        float scale = 0;                // Pixels per time unit, for the line length and width below
+        uint64_t scale_time = 0;
+        int scale_width = 0;
     } beam;
 
     void adjust_screen_params();

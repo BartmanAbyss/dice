@@ -348,6 +348,13 @@ public:
     uint32_t disconnected = 0;      // Mask of inputs that are not up to date, see set_lazy
     uint64_t unplugged = 0;         // Mask of output links that were disconnected by lazy chips
 
+    // Lazy chips followed by inverters/buffers that nobody else listens to, see find_tail
+    Chip* tail = nullptr;           // Last chip of the chain
+    Chip* head = nullptr;           // In the last chip: first chip of the chain
+    uint64_t tail_delay[2] = {0, 0};// From the output of the head to that of the tail, indexed by the new output of the head
+    bool fused = false;             // pending_event isn't in the queue, only the resulting event of the tail is
+    bool tail_busy = false;         // The chips of the tail are processed individually at the moment
+
     std::vector<ChipLink> input_links;
 
     void* custom_data;
@@ -415,6 +422,11 @@ public:
     void update_inputs_lazy(int mask);
     void wake_lazy();
     void make_dormant();
+    Chip* next_in_tail() const;
+    void find_tail();
+    void push_lazy();
+    void cancel_lazy();
+    void split_tail();
     int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
     uint32_t disabled_inputs() const { return ((1u << input_links.size()) - 1) & ~(1u << enable_pin); } // Irrelevant if is_disabled
     bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }

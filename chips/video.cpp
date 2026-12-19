@@ -5,6 +5,7 @@
 #include "GL/glew.h"
 
 #include <algorithm>
+#include <xmmintrin.h>
 
 using phoenix::VerticalLayout;
 using phoenix::Viewport;
@@ -238,18 +239,22 @@ void Video::draw_rgb(Chip* chip) {
 	const int rgb = chip->inputs & (R_MASK | G_MASK | B_MASK);
 	if(!rgb || !scanline_time) return;
 
+	// This is called for each color change, more than 100000 times per frame
 	const float level = (chip->inputs & HALF_MASK) ? 0.5f : 1.f;
-	const RgbBeam::Color c{ (rgb & R_MASK) ? level : 0.f, (rgb & G_MASK) ? level : 0.f, (rgb & B_MASK) ? level : 0.f };
+	const __m128 color = _mm_setr_ps((rgb & R_MASK) ? level : 0.f, (rgb & G_MASK) ? level : 0.f, (rgb & B_MASK) ? level : 0.f, 0.f);
 	auto add = [&](int x, float coverage) {
-		auto& p = beam.line[x];
-		p.r += c.r * coverage;
-		p.g += c.g * coverage;
-		p.b += c.b * coverage;
+		float* p = &beam.line[x].r;
+		_mm_storeu_ps(p, _mm_add_ps(_mm_loadu_ps(p), _mm_mul_ps(color, _mm_set1_ps(coverage))));
 	};
 
-	const float scale = (float)beam.width / scanline_time;
-	const float start = std::min((current_time - initial_time) * scale, (float)beam.width);
-	const float end = std::min((chip->circuit->global_time - initial_time) * scale, (float)beam.width);
+	if(beam.scale_time != scanline_time || beam.scale_width != beam.width) {
+		beam.scale_time = scanline_time;
+		beam.scale_width = beam.width;
+		beam.scale = (float)beam.width / scanline_time;
+	}
+	// signed, because there is no fast conversion for unsigned
+	const float start = std::min((float)int64_t(current_time - initial_time) * beam.scale, (float)beam.width);
+	const float end = std::min((float)int64_t(chip->circuit->global_time - initial_time) * beam.scale, (float)beam.width);
 	const int first = (int)start, last = (int)end;
 
 	if(first == last) {

@@ -218,6 +218,9 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
     for(auto& group : lazy_groups)
         group->start();
 
+    for(Chip* chip : chips)
+        chip->find_tail();
+
     // Later, this is done when the enable changes
     for(Chip* chip : chips)
         if(chip->lazy && chip->is_disabled())

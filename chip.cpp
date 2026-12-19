@@ -710,6 +710,7 @@ void Chip::make_dormant()
 {
     dormant = true;
     pending_event = 0;
+    fused = tail_busy = false; // the tail is already dormant
 
     if(group)
     {
@@ -778,10 +779,12 @@ void LazyGroup::update_inputs(int mask)
     for(; changed; changed &= changed - 1)
     {
         Chip* chip = chips[std::countr_zero(changed)];
+        if(chip->fused && chip->pending_event <= l->circuit->global_time) chip->split_tail();
+
         if(chip->pending_event == 0)
-            chip->pending_event = l->circuit->queue_push(chip, chip->delay[chip->output]);
+            chip->push_lazy();
         else
-            chip->pending_event = 0;
+            chip->cancel_lazy();
     }
 }
 
@@ -800,14 +803,137 @@ void Chip::update_inputs_lazy(int mask)
     const bool disabled = is_disabled();
     if(!disabled && disconnected) connect_inputs(~0u);
 
+    // Is our change already on its way through the tail? Then it can't be taken back anymore
+    if(fused && pending_event <= circuit->global_time) split_tail();
+
     const int new_out = evaluate();
 
     if(new_out != output && pending_event == 0)
-        pending_event = circuit->queue_push(this, delay[output]);
+        push_lazy();
     else if(pending_event && new_out == output)
-        pending_event = 0;
+        cancel_lazy();
 
     if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(disabled_inputs());
+}
+
+/*
+    If the output of a lazy chip is only connected to an inverter or buffer, what happens there is already known:
+    the same change, a bit later. So for a chain of such chips (the tail), only the event of the last one
+    is put into the queue. The result is the same as with individual events.
+
+    If the inputs change again while a change is on its way through the tail, the chain is split and the chips are
+    processed individually until everything has settled.
+*/
+Chip* Chip::next_in_tail() const
+{
+    if(!lazy || output_links.size() != 1) return nullptr;
+
+    Chip* chip = output_links[0].chip;
+    if(!chip->lazy || chip->group || chip->input_links.size() != 1) return nullptr;
+    if((chip->lut_data & 1) == ((chip->lut_data >> 1) & 1)) return nullptr; // constant
+    return chip;
+}
+
+void Chip::find_tail()
+{
+    // Not the first chip of the chain?
+    if(!group && input_links.size() == 1 && input_links[0].chip->next_in_tail() == this) return;
+
+    for(Chip* chip = next_in_tail(); chip; chip = chip->next_in_tail())
+    {
+        for(int value = 0; value < 2; value++)
+        {
+            int in = value;
+            for(Chip* c = output_links[0].chip; c != chip; c = c->output_links[0].chip)
+                in = (c->lut_data >> in) & 1;
+            tail_delay[value] += chip->delay[(chip->lut_data >> (in ^ 1)) & 1];
+        }
+        tail = chip;
+    }
+    if(tail) tail->head = this;
+}
+
+// The output is going to change
+void Chip::push_lazy()
+{
+    if(tail && tail_busy)
+    {
+        tail_busy = false;
+        for(Chip* chip = tail; chip != this; chip = chip->input_links[0].chip)
+            if(chip->pending_event) tail_busy = true;
+    }
+    else if(tail && tail->pending_event)
+    {
+        // The tail is changing its output right now, and that leads back to our inputs.
+        // It can't take another event yet. All chips before it have settled already.
+        tail_busy = true;
+        int value = output;
+        for(Chip* chip = output_links[0].chip;; chip = chip->output_links[0].chip)
+        {
+            chip->inputs = value;
+            if(chip == tail) break;
+            value = chip->output = (chip->lut_data >> value) & 1;
+        }
+    }
+    if(!tail || tail_busy)
+    {
+        pending_event = circuit->queue_push(this, delay[output]);
+        return;
+    }
+
+    fused = true;
+    pending_event = circuit->global_time + delay[output];
+    tail->pending_event = circuit->queue_push(tail, delay[output] + tail_delay[output ^ 1]);
+}
+
+void Chip::cancel_lazy()
+{
+    pending_event = 0;
+    if(fused)
+    {
+        fused = false;
+        tail->pending_event = 0;
+    }
+}
+
+// Our output has changed, but that has not arrived at the end of the tail yet
+void Chip::split_tail()
+{
+    const uint64_t global_time = circuit->global_time;
+    uint64_t time = pending_event;
+    int value = output; // Output of the previous chip before the change
+    bool changed = true;
+
+    fused = false;
+    tail_busy = true;
+    pending_event = 0;
+    output ^= 1;
+
+    for(Chip* chip = output_links[0].chip;; chip = chip->output_links[0].chip)
+    {
+        chip->inputs = value ^ (changed ? 1 : 0);
+        value = (chip->lut_data >> value) & 1;
+        chip->output = value;
+
+        if(changed)
+        {
+            time += chip->delay[value];
+            if(time <= global_time && chip != tail)
+            {
+                chip->output ^= 1;
+            }
+            else
+            {
+                changed = false;
+                if(chip != tail)
+                {
+                    tail->pending_event = 0;
+                    chip->pending_event = circuit->queue_push(chip, time - global_time);
+                }
+            }
+        }
+        if(chip == tail) break;
+    }
 }
 
 void Chip::update_inputs_simple(Chip* chip, int mask)
@@ -847,6 +973,33 @@ void Chip::update_output()
     debug_printf("update output: %s t:%lld o:%d\n", name.c_str(), circuit->global_time, output ^ 1);
     
     uint64_t global_time = circuit->global_time;
+
+    if(lazy) // no cycles
+    {
+        if(head && head->fused)
+        {
+            head->fused = false;
+            head->pending_event = 0;
+            head->output ^= 1;
+        }
+
+        last_output_event = global_time;
+        for(uint64_t mask = ~0ull; active_outputs & mask;)
+        {
+            const int i = std::countr_zero(active_outputs & mask);
+            const uint64_t bit = 1ull << i;
+            const ChipLink* link = &output_links[i];
+            delivered |= bit;
+            mask &= ~bit;
+            if(link->chip->lazy) link->chip->update_inputs_lazy(link->mask);
+            else link->chip->update_inputs(link->mask);
+        }
+        delivered = 0;
+
+        output ^= 1;
+        pending_event = 0;
+        return;
+    }
 
     if(state == ASLEEP)
     {
