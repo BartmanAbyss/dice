@@ -7,15 +7,61 @@ Dual retriggerable monostable multivibrators with overriding reset.
 
        +---+--+---+                        +---+--+---+
  1Cext |1  +--+ 16| VCC               /1TR |1  +--+ 16| VCC
-1RCext |2       15| 2RCext             1TR |2       15| 1RCext
- /1RST |3       14| 2Cext            /1RST |3       14| 1Cext
+1RCext |2       15| 2Cext              1TR |2       15| 1RCext
+ /1RST |3       14| 2RCext           /1RST |3       14| 1Cext
    1TR |4  9602 13| /2RST              /1Q |4   74  13| 1Q
   /1TR |5       12| 2TR                 2Q |5  123  12| /2Q
     1Q |6       11| /2TR             2Cext |6       11| /2RST
-   /1Q |7       10| Q2              2RCext |7       10| 2TR
+   /1Q |7       10| 2Q              2RCext |7       10| 2TR
    GND |8        9| /2Q                GND |8        9| /2TR
        +----------+                        +----------+        
 */
+
+CHIP_DEBUG {
+	.name = "9602",
+	.shape = dip16,
+	.pins = {
+		{ "1Cext", input_pin }, // 1
+		{ "1RCext", input_pin }, // 2
+		{ "/1RST", input_pin }, // 3
+		{ "1TR", input_pin }, // 4
+		{ "/1TR", input_pin }, // 5
+		{ "1Q", output_pin }, // 6
+		{ "/1Q", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/2Q", output_pin }, // 9
+		{ "2Q", output_pin }, // 10
+		{ "/2TR", input_pin }, // 11
+		{ "2TR", input_pin }, // 12
+		{ "/2RST", input_pin }, // 13
+		{ "2RCext", input_pin }, // 14
+		{ "2Cext", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
+CHIP_DEBUG_NAMED( 74123 ) {
+	.name = "74123",
+	.shape = dip16,
+	.pins = {
+		{ "/1TR", input_pin }, // 1
+		{ "1TR", input_pin }, // 2
+		{ "/1RST", input_pin }, // 3
+		{ "/1Q", output_pin }, // 4
+		{ "2Q", output_pin }, // 5
+		{ "2Cext", input_pin }, // 6
+		{ "2RCext", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/2TR", input_pin }, // 9
+		{ "2TR", input_pin }, // 10
+		{ "/2RST", input_pin }, // 11
+		{ "/2Q", output_pin }, // 12
+		{ "1Q", output_pin }, // 13
+		{ "1Cext", input_pin }, // 14
+		{ "1RCext", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
 
 /*
 A 9602 is composed of two latches.
@@ -183,7 +229,7 @@ CHIP_DESC( 9602 ) =
         OUTPUT_PIN( B::Q_n )
         OUTPUT_DELAY_NS( 4.0, 4.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 
 
@@ -297,6 +343,6 @@ CHIP_DESC( 74123 ) =
         OUTPUT_PIN( D::Q_n )
         OUTPUT_DELAY_NS( 4.0, 4.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG_NAMED( 74123 )
 };
 

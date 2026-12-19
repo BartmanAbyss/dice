@@ -16,6 +16,29 @@ SH//LD |1  +--+ 16| VCC
        +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74165",
+	.shape = dip16,
+	.pins = {
+		{ "SH//LD", input_pin }, // 1
+		{ "CLK1", input_pin }, // 2
+		{ "P4", input_pin }, // 3
+		{ "P5", input_pin }, // 4
+		{ "P6", input_pin }, // 5
+		{ "P7", input_pin }, // 6
+		{ "/Q7", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "Q7", output_pin }, // 9
+		{ "D", input_pin }, // 10
+		{ "P0", input_pin }, // 11
+		{ "P1", input_pin }, // 12
+		{ "P2", input_pin }, // 13
+		{ "P3", input_pin }, // 14
+		{ "CLK2", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static const uint8_t P_PINS[]  = { 11, 12, 13, 14, 3, 4, 5, 6 };
 static const uint8_t S_PINS[]  = { 10, i1, i2, i3, i4, i5, i6, i7 };
 
@@ -126,6 +149,6 @@ CHIP_DESC( 74165 ) =
         OUTPUT_PIN( 7 )
         OUTPUT_DELAY_NS( 6.0, 11.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

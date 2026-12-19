@@ -19,6 +19,27 @@ Nexperia: https://assets.nexperia.com/documents/data-sheet/74HC_HCT393.pdf
 National Semi: https://www.onsemi.com/download/data-sheet/pdf/mc74hc393a-d.pdf
 */
 
+CHIP_DEBUG {
+	.name = "74393",
+	.shape = dip14,
+	.pins = {
+		{ "1/CP", input_pin }, // 1
+		{ "1MR", input_pin }, // 2
+		{ "1Q0", output_pin }, // 3
+		{ "1Q1", output_pin }, // 4
+		{ "1Q2", output_pin }, // 5
+		{ "1Q3", output_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "2Q3", output_pin }, // 8
+		{ "2Q2", output_pin }, // 9
+		{ "2Q1", output_pin }, // 10
+		{ "2Q0", output_pin }, // 11
+		{ "2MR", input_pin }, // 12
+		{ "2/CP", input_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 /* Typical delays from the TI datasheet (SDLS107, same for 74393 and 74LS393):
    clock->QA 12/13 ns, clock->QD 40/40 ns, clear->any Q 24 ns
    QB-QD: 9 ns per stage, so that the ripple adds up to clock->QD.
@@ -185,5 +206,5 @@ CHIP_DESC( 74393 ) =
 		PREV_OUTPUT_PIN( 8 )
 		OUTPUT_DELAY_NS( 9.0, 9.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

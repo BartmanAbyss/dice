@@ -18,6 +18,29 @@ Dual J-/K flip-flops with set and reset.
                              +---+---+---+----+----*---+---+
 */
 
+CHIP_DEBUG {
+	.name = "74109",
+	.shape = dip16,
+	.pins = {
+		{ "/1RST", input_pin }, // 1
+		{ "1J", input_pin }, // 2
+		{ "/1K", input_pin }, // 3
+		{ "1CLK", input_pin }, // 4
+		{ "/1SET", input_pin }, // 5
+		{ "1Q", output_pin }, // 6
+		{ "/1Q", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/2Q", output_pin }, // 9
+		{ "2Q", output_pin }, // 10
+		{ "/2SET", input_pin }, // 11
+		{ "2CLK", input_pin }, // 12
+		{ "/2K", input_pin }, // 13
+		{ "2J", input_pin }, // 14
+		{ "/2RST", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static CHIP_LOGIC( 74109A )
 {
 	if(!pin[1] && !pin[5])
@@ -130,6 +153,6 @@ CHIP_DESC( 74109 ) =
 		OUTPUT_PIN( 9 )
 		OUTPUT_DELAY_NS( 5.0, 13.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

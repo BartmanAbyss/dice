@@ -16,6 +16,27 @@ GND |7        8| 2J          | 1 | 1 | /\ |  1 |/Q | Q |
                              +---+---+----+----*---+---+
 */
 
+CHIP_DEBUG {
+	.name = "74107",
+	.shape = dip14,
+	.pins = {
+		{ "1J", input_pin }, // 1
+		{ "/1Q", output_pin }, // 2
+		{ "1Q", output_pin }, // 3
+		{ "1K", input_pin }, // 4
+		{ "2Q", output_pin }, // 5
+		{ "/2Q", output_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "2J", input_pin }, // 8
+		{ "/2CLK", input_pin }, // 9
+		{ "/2RST", input_pin }, // 10
+		{ "2K", input_pin }, // 11
+		{ "/1CLK", input_pin }, // 12
+		{ "/1RST", input_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 static CHIP_LOGIC( 74107_M1 )
 {
     if(!pin[13])
@@ -122,6 +143,6 @@ CHIP_DESC( 74107 ) =
         PREV_OUTPUT_PIN( 6 )
 		OUTPUT_DELAY_NS( 16.0, 25.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

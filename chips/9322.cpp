@@ -16,6 +16,29 @@ GND |8        9| 3Y
     +----------+
 */
 
+CHIP_DEBUG {
+	.name = "9322",
+	.shape = dip16,
+	.pins = {
+		{ "S", input_pin }, // 1
+		{ "1A0", input_pin }, // 2
+		{ "1A1", input_pin }, // 3
+		{ "1Y", output_pin }, // 4
+		{ "2A0", input_pin }, // 5
+		{ "2A1", input_pin }, // 6
+		{ "2Y", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "3Y", output_pin }, // 9
+		{ "3A1", input_pin }, // 10
+		{ "3A0", input_pin }, // 11
+		{ "4Y", output_pin }, // 12
+		{ "4A1", input_pin }, // 13
+		{ "4A0", input_pin }, // 14
+		{ "/EN", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static CHIP_LOGIC( 9322A )
 {
     if(pin[15])
@@ -82,6 +105,6 @@ CHIP_DESC( 9322 ) =
         OUTPUT_PIN( 12 )
         OUTPUT_DELAY_NS( 14.0, 16.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

@@ -16,6 +16,27 @@ GND |7        8| CLK
 
 */
 
+CHIP_DEBUG {
+	.name = "74164",
+	.shape = dip14,
+	.pins = {
+		{ "D", input_pin }, // 1
+		{ "E", input_pin }, // 2
+		{ "Q0", output_pin }, // 3
+		{ "Q1", output_pin }, // 4
+		{ "Q2", output_pin }, // 5
+		{ "Q3", output_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "CLK", input_pin }, // 8
+		{ "/RST", input_pin }, // 9
+		{ "Q4", output_pin }, // 10
+		{ "Q5", output_pin }, // 11
+		{ "Q6", output_pin }, // 12
+		{ "Q7", output_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 // TODO: Counts as 8 inputs on clock and reset chips, change this?
 
 static const uint8_t D_PINS[]  = { i1,  3,  4,  5,  6, 10, 11, 12 };
@@ -105,6 +126,6 @@ CHIP_DESC( 74164 ) =
 		PREV_OUTPUT_PIN( Q_PINS[7] )
 		OUTPUT_DELAY_NS( 17.0, 21.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

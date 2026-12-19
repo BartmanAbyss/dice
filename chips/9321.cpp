@@ -16,6 +16,29 @@ Dual 1-of-4 inverting decoders/demultiplexers with separate enables.
       +----------+
 */
 
+CHIP_DEBUG {
+	.name = "9321",
+	.shape = dip16,
+	.pins = {
+		{ "/1EN", input_pin }, // 1
+		{ "1S0", input_pin }, // 2
+		{ "1S1", input_pin }, // 3
+		{ "/1Y0", output_pin }, // 4
+		{ "/1Y1", output_pin }, // 5
+		{ "/1Y2", output_pin }, // 6
+		{ "/1Y3", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/2Y3", output_pin }, // 9
+		{ "/2Y2", output_pin }, // 10
+		{ "/2Y1", output_pin }, // 11
+		{ "/2Y0", output_pin }, // 12
+		{ "2S1", input_pin }, // 13
+		{ "2S0", input_pin }, // 14
+		{ "/2EN", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 template<int N> CHIP_LOGIC( 9321A )
 {
     int S = 2*pin[3] + pin[2];
@@ -87,6 +110,6 @@ CHIP_DESC( 9321 ) =
         OUTPUT_PIN( 9 )
         OUTPUT_DELAY_NS( 13.0, 14.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

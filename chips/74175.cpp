@@ -17,6 +17,29 @@
 
 */
 
+CHIP_DEBUG {
+	.name = "74175",
+	.shape = dip16,
+	.pins = {
+		{ "/RST", input_pin }, // 1
+		{ "Q1", output_pin }, // 2
+		{ "/Q1", output_pin }, // 3
+		{ "D1", input_pin }, // 4
+		{ "D2", input_pin }, // 5
+		{ "/Q2", output_pin }, // 6
+		{ "Q2", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "CLK", input_pin }, // 9
+		{ "Q3", output_pin }, // 10
+		{ "/Q3", output_pin }, // 11
+		{ "D3", input_pin }, // 12
+		{ "D4", input_pin }, // 13
+		{ "/Q4", output_pin }, // 14
+		{ "Q4", output_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static const uint8_t D_PINS[]  = { 4, 5, 12, 13 };
 static const uint8_t Q_PINS[]  = { 2, 7, 10, 15 };
 static const uint8_t QN_PINS[] = { 3, 6, 11, 14 };
@@ -127,6 +150,6 @@ CHIP_DESC( 74175 ) =
         OUTPUT_PIN( QN_PINS[3] )
         OUTPUT_DELAY_NS( 4.0, 8.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

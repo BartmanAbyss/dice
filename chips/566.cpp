@@ -13,6 +13,21 @@ TRI_WAV |4        5| MOD
         +----------+    
 */
 
+CHIP_DEBUG {
+	.name = "566",
+	.shape = dip8,
+	.pins = {
+		{ "GND", gnd }, // 1
+		{ "", nc }, // 2
+		{ "SQ_WAV", output_pin }, // 3
+		{ "TRI_WAV", output_pin }, // 4
+		{ "MOD", input_pin }, // 5
+		{ "R1", input_pin }, // 6
+		{ "C1", input_pin }, // 7
+		{ "Vcc", vcc }, // 8
+	}
+};
+
 // For VPOS = 5V, VNEG = -5V ONLY!
 const NE566Desc::NE566_DATA NE566Desc::data = { 3.364 - 5.0, 1.940 - 5.0, 4.885 - 5.0, 4.495 - 5.0 };
 
@@ -92,6 +107,6 @@ CHIP_DESC( 566 ) =
         INPUT_PINS( 5 )
         OUTPUT_PIN( 4 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

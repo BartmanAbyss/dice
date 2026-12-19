@@ -16,6 +16,29 @@ CLK2 |7       10| P4
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74166",
+	.shape = dip16,
+	.pins = {
+		{ "D", input_pin }, // 1
+		{ "P0", input_pin }, // 2
+		{ "P1", input_pin }, // 3
+		{ "P2", input_pin }, // 4
+		{ "P3", input_pin }, // 5
+		{ "CLK1", input_pin }, // 6
+		{ "CLK2", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/RST", input_pin }, // 9
+		{ "P4", input_pin }, // 10
+		{ "P5", input_pin }, // 11
+		{ "P6", input_pin }, // 12
+		{ "Q7", output_pin }, // 13
+		{ "P7", input_pin }, // 14
+		{ "SH//LD", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static const uint8_t P_PINS[]  = { 2, 3, 4, 5, 10, 11, 12, 14 };
 static const uint8_t S_PINS[]  = { 1, i1, i2, i3, i4, i5, i6, i7 };
 static const uint8_t Q_PINS[]  = { i1, i2, i3, i4, i5, i6, i7, 13 };
@@ -122,6 +145,6 @@ CHIP_DESC( 74166 ) =
 		PREV_OUTPUT_PIN( Q_PINS[7] )
 		OUTPUT_DELAY_NS( 7.0, 10.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

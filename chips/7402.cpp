@@ -15,6 +15,27 @@ GND |7        8| 3A          +---+---*---+
     +----------+
 */
 
+CHIP_DEBUG {
+	.name = "7402",
+	.shape = dip14,
+	.pins = {
+		{ "/1Y", output_pin }, // 1
+		{ "1A", input_pin }, // 2
+		{ "1B", input_pin }, // 3
+		{ "/2Y", output_pin }, // 4
+		{ "2A", input_pin }, // 5
+		{ "2B", input_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "3A", input_pin }, // 8
+		{ "3B", input_pin }, // 9
+		{ "/3Y", output_pin }, // 10
+		{ "4A", input_pin }, // 11
+		{ "4B", input_pin }, // 12
+		{ "/4Y", output_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 static CHIP_LOGIC( 7402A )
 {
 	pin[1] = (pin[2] | pin[3]) ^ 1;
@@ -57,6 +78,6 @@ CHIP_DESC( 7402 ) =
         OUTPUT_PIN( 13 )
         OUTPUT_DELAY_NS( 12.0, 8.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

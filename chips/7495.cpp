@@ -53,6 +53,27 @@ Mode Change    |h>l| L  | L  | X| X|| no change |
 
 */
 
+CHIP_DEBUG {
+	.name = "7495",
+	.shape = dip14,
+	.pins = {
+		{ "Ds", input_pin }, // 1
+		{ "P0", input_pin }, // 2
+		{ "P1", input_pin }, // 3
+		{ "P2", input_pin }, // 4
+		{ "P3", input_pin }, // 5
+		{ "S", input_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "/CP2", input_pin }, // 8
+		{ "/CP1", input_pin }, // 9
+		{ "Q3", output_pin }, // 10
+		{ "Q2", output_pin }, // 11
+		{ "Q1", output_pin }, // 12
+		{ "Q0", output_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 static const uint8_t SR_PINS[] = { 1, 13, 12, 11 };
 
 template <int N>
@@ -106,6 +127,6 @@ CHIP_DESC( 7495 ) =
 		PREV_OUTPUT_PIN( 10 )
 		OUTPUT_DELAY_NS( 18.0, 21.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

@@ -16,6 +16,29 @@
           +----------+             +---+---+---+---*---+---+---+---+
 */
 
+CHIP_DEBUG {
+	.name = "7442",
+	.shape = dip16,
+	.pins = {
+		{ "/Y0", output_pin }, // 1
+		{ "/Y1", output_pin }, // 2
+		{ "/Y2", output_pin }, // 3
+		{ "/Y3", output_pin }, // 4
+		{ "/Y4", output_pin }, // 5
+		{ "/Y5", output_pin }, // 6
+		{ "/Y6", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/Y7", output_pin }, // 9
+		{ "/Y8", output_pin }, // 10
+		{ "/Y9", output_pin }, // 11
+		{ "S3", input_pin }, // 12
+		{ "S2", input_pin }, // 13
+		{ "S1", input_pin }, // 14
+		{ "S0", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 
 template <int N>
 CHIP_LOGIC( 7442 )
@@ -84,6 +107,6 @@ CHIP_DESC( 7442 ) =
         OUTPUT_PIN( 11 )
         OUTPUT_DELAY_NS( 10.0, 14.0 ),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 

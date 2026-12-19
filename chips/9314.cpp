@@ -17,6 +17,29 @@ GND |8        9| /RST
 
 */
 
+CHIP_DEBUG {
+	.name = "9314",
+	.shape = dip16,
+	.pins = {
+		{ "/E", input_pin }, // 1
+		{ "/S0", input_pin }, // 2
+		{ "D0", input_pin }, // 3
+		{ "D1", input_pin }, // 4
+		{ "/S2", input_pin }, // 5
+		{ "D2", input_pin }, // 6
+		{ "D3", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/RST", input_pin }, // 9
+		{ "Q3", output_pin }, // 10
+		{ "/S3", input_pin }, // 11
+		{ "Q2", output_pin }, // 12
+		{ "Q1", output_pin }, // 13
+		{ "/S1", input_pin }, // 14
+		{ "Q0", output_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static const uint8_t S_PINS[] = {  2, 14,  5, 11 };
 static const uint8_t D_PINS[] = {  3,  4,  6,  7 };
 static const uint8_t Q_PINS[] = { 15, 13, 12, 10 };
@@ -67,5 +90,5 @@ CHIP_DESC( 9314 ) =
         PREV_OUTPUT_PIN( Q_PINS[3] )
         OUTPUT_DELAY_NS( 18.0, 18.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

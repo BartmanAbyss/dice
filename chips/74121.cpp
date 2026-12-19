@@ -18,6 +18,27 @@ Programmable output pulse width from 40 ns to 20 seconds.
 
 */
 
+CHIP_DEBUG {
+	.name = "74121",
+	.shape = dip14,
+	.pins = {
+		{ "/Q", output_pin }, // 1
+		{ "", nc }, // 2
+		{ "/TR1", input_pin }, // 3
+		{ "/TR2", input_pin }, // 4
+		{ "TR", input_pin }, // 5
+		{ "Q", output_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "", nc }, // 8
+		{ "Rint", input_pin }, // 9
+		{ "Cext", input_pin }, // 10
+		{ "RCext", input_pin }, // 11
+		{ "", nc }, // 12
+		{ "", nc }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 const double Mono74121Desc::LN_2 = 0.6931471805599453;
 
 CUSTOM_LOGIC( Mono74121Desc::mono_74121 )
@@ -85,6 +106,6 @@ CHIP_DESC( 74121 ) =
         OUTPUT_PIN( 1 )
         OUTPUT_DELAY_NS( 5.0, 5.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

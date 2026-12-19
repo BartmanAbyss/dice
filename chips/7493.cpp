@@ -16,6 +16,27 @@
 	                              National Semi
 */
 
+CHIP_DEBUG {
+	.name = "7493",
+	.shape = dip14,
+	.pins = {
+		{ "/CLK1", input_pin }, // 1
+		{ "RST1", input_pin }, // 2
+		{ "RST2", input_pin }, // 3
+		{ "", nc }, // 4
+		{ "Vcc", vcc }, // 5
+		{ "", nc }, // 6
+		{ "", nc }, // 7
+		{ "Q2", output_pin }, // 8
+		{ "Q1", output_pin }, // 9
+		{ "GND", gnd }, // 10
+		{ "Q3", output_pin }, // 11
+		{ "Q0", output_pin }, // 12
+		{ "", nc }, // 13
+		{ "/CLK0", input_pin }, // 14
+	}
+};
+
 /* TODO:
  * Verify output delays
    1972 Fairchild databook says 75 ns typical clkA->qD, but has no info in individual delays,
@@ -95,7 +116,7 @@ CHIP_DESC( 7493 ) =
 		PREV_OUTPUT_PIN( 11 )
         OUTPUT_DELAY_NS( 17.0, 19.0 ),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 
 CHIP_DESC( 7493A ) =
@@ -128,7 +149,7 @@ CHIP_DESC( 7493A ) =
 		PREV_OUTPUT_PIN( 11 )
         OUTPUT_DELAY_NS( 13.0, 9.0 ),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 
 

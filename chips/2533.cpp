@@ -13,6 +13,21 @@
        +--------+
 */
 
+CHIP_DEBUG {
+	.name = "2533",
+	.shape = dip8,
+	.pins = {
+		{ "OUT", output_pin }, // 1
+		{ "Vgg", vcc }, // 2
+		{ "SEL", input_pin }, // 3
+		{ "GND", gnd }, // 4
+		{ "IN1", input_pin }, // 5
+		{ "CLK", input_pin }, // 6
+		{ "IN2", input_pin }, // 7
+		{ "Vcc", vcc }, // 8
+	}
+};
+
 static CHIP_LOGIC( 2533_DATA )
 {
     pin[i1] = pin[3] ? pin[7] : pin[5];
@@ -65,6 +80,6 @@ CHIP_DESC( 2533 ) =
 	   OUTPUT_PIN( 1 )
        OUTPUT_DELAY_NS( 200.0, 200.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

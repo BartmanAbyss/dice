@@ -16,6 +16,29 @@
        +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74191",
+	.shape = dip16,
+	.pins = {
+		{ "P1", input_pin }, // 1
+		{ "Q1", output_pin }, // 2
+		{ "Q0", output_pin }, // 3
+		{ "/CLKEN", input_pin }, // 4
+		{ "D//U", input_pin }, // 5
+		{ "Q2", output_pin }, // 6
+		{ "Q3", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "P3", input_pin }, // 9
+		{ "P2", input_pin }, // 10
+		{ "/LOAD", input_pin }, // 11
+		{ "/RCO", output_pin }, // 12
+		{ "/RCLK", output_pin }, // 13
+		{ "CLK", input_pin }, // 14
+		{ "P0", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static CHIP_LOGIC( 74191_A )
 {
     if(!pin[11])
@@ -115,5 +138,5 @@ CHIP_DESC( 74191 ) =
         OUTPUT_PIN( 13 )
         OUTPUT_DELAY_NS( 21.0, 22.0 ), // or 28, 37 ?
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };

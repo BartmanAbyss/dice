@@ -17,6 +17,29 @@ DOWN |4   74  13| /BORROW
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74193",
+	.shape = dip16,
+	.pins = {
+		{ "P1", input_pin }, // 1
+		{ "Q1", output_pin }, // 2
+		{ "Q0", output_pin }, // 3
+		{ "DOWN", input_pin }, // 4
+		{ "UP", input_pin }, // 5
+		{ "Q2", output_pin }, // 6
+		{ "Q3", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "P3", input_pin }, // 9
+		{ "P2", input_pin }, // 10
+		{ "/LOAD", input_pin }, // 11
+		{ "/CARRY", output_pin }, // 12
+		{ "/BORROW", output_pin }, // 13
+		{ "RST", input_pin }, // 14
+		{ "P0", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 enum { COUNT = i1, UP = i2, DOWN = i3 };
 
 static CHIP_LOGIC( 74193_COUNT )
@@ -153,5 +176,5 @@ CHIP_DESC( 74193 ) =
         OUTPUT_PIN( 13 )
         OUTPUT_DELAY_NS( 16.0, 16.0 ),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };

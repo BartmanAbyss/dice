@@ -21,6 +21,21 @@ TODO: Make more accurate, mostly guesswork. Hook up reset
                              +------+--------+------*---+-----+
 */
 
+CHIP_DEBUG {
+	.name = "555",
+	.shape = dip8,
+	.pins = {
+		{ "GND", gnd }, // 1
+		{ "/TR", input_pin }, // 2
+		{ "Q", output_pin }, // 3
+		{ "/RST", input_pin }, // 4
+		{ "CV", input_pin }, // 5
+		{ "Thr", input_pin }, // 6
+		{ "Dis", output_pin }, // 7
+		{ "Vcc", vcc }, // 8
+	}
+};
+
 const double PWM555Desc::LN_3 = 1.0986122886681;
 
 CUSTOM_LOGIC( PWM555Desc::pwm_555 )
@@ -67,5 +82,5 @@ CHIP_DESC( 555_PWM ) =
         OUTPUT_PIN( 3 )
         OUTPUT_DELAY_NS( 1.0, 1.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

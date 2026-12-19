@@ -16,6 +16,29 @@ BCD to 7-segment decoder/common-cathode LED driver with ripple blank input and o
         +----------+
 */
 
+CHIP_DEBUG {
+	.name = "7448",
+	.shape = dip16,
+	.pins = {
+		{ "A1", input_pin }, // 1
+		{ "A2", input_pin }, // 2
+		{ "/LT", input_pin }, // 3
+		{ "/BI/RBO", input_pin }, // 4
+		{ "/RBI", input_pin }, // 5
+		{ "A3", input_pin }, // 6
+		{ "A0", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "YE", output_pin }, // 9
+		{ "YD", output_pin }, // 10
+		{ "YC", output_pin }, // 11
+		{ "YB", output_pin }, // 12
+		{ "YA", output_pin }, // 13
+		{ "YG", output_pin }, // 14
+		{ "YF", output_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static uint8_t segments[7][16] = 
 {
     { 1, 0, 1, 1,  0, 1, 0, 1,  1, 1, 0, 0,  0, 1, 0, 0 },
@@ -136,5 +159,5 @@ CHIP_DESC( 7448 ) =
         OUTPUT_PIN( 14 )
         OUTPUT_DELAY_NS( 50.0, 50.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

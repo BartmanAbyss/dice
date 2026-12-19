@@ -21,6 +21,37 @@ TMS 4800 (MK28000P?)
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "TMS4800",
+	.shape = dip24,
+	.pins = {
+		{ "Vcc", vcc }, // 1
+		{ "A0", input_pin }, // 2
+		{ "A1", input_pin }, // 3
+		{ "A2", input_pin }, // 4
+		{ "A3", input_pin }, // 5
+		{ "A4", input_pin }, // 6
+		{ "A5", input_pin }, // 7
+		{ "A9", input_pin }, // 8
+		{ "-12V", vcc }, // 9
+		{ "A8", input_pin }, // 10
+		{ "A7", input_pin }, // 11
+		{ "A6", input_pin }, // 12
+		{ "AR", input_pin }, // 13
+		{ "OE2", input_pin }, // 14
+		{ "A10", input_pin }, // 15
+		{ "D7", output_pin }, // 16
+		{ "D6", output_pin }, // 17
+		{ "D5", output_pin }, // 18
+		{ "D4", output_pin }, // 19
+		{ "D3", output_pin }, // 20
+		{ "D2", output_pin }, // 21
+		{ "D1", output_pin }, // 22
+		{ "D0", output_pin }, // 23
+		{ "OE1", input_pin }, // 24
+	}
+};
+
 // Requires clock on Address Read pin.
 // Address and CE signals are latched approx 50-250 ns after AR goes high.
 
@@ -99,6 +130,6 @@ CHIP_DESC( TMS4800 ) =
     CHIP_TMS4800_OUTPUT(6),
     CHIP_TMS4800_OUTPUT(7),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

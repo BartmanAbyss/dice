@@ -17,6 +17,29 @@ VCC |5  7496 12| GND
 
 */
 
+CHIP_DEBUG {
+	.name = "7496",
+	.shape = dip16,
+	.pins = {
+		{ "CLK", input_pin }, // 1
+		{ "P0", input_pin }, // 2
+		{ "P1", input_pin }, // 3
+		{ "P2", input_pin }, // 4
+		{ "Vcc", vcc }, // 5
+		{ "P3", input_pin }, // 6
+		{ "P4", input_pin }, // 7
+		{ "PE", input_pin }, // 8
+		{ "D", input_pin }, // 9
+		{ "Q4", output_pin }, // 10
+		{ "Q3", output_pin }, // 11
+		{ "GND", gnd }, // 12
+		{ "Q2", output_pin }, // 13
+		{ "Q1", output_pin }, // 14
+		{ "Q0", output_pin }, // 15
+		{ "/RST", input_pin }, // 16
+	}
+};
+
 static const uint8_t S_PINS[] = { 9, 15, 14, 13, 11 };
 static const uint8_t Q_PINS[] = { 15, 14, 13, 11, 10 };
 static const uint8_t P_PINS[] = { 2, 3, 4, 6, 7 };
@@ -77,6 +100,6 @@ CHIP_DESC( 7496 ) =
 		PREV_OUTPUT_PIN( 10 )
 		OUTPUT_DELAY_NS( 25.0, 25.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

@@ -17,6 +17,29 @@ GND |8        9| D7
     +----------+
 */
 
+CHIP_DEBUG {
+	.name = "9312",
+	.shape = dip16,
+	.pins = {
+		{ "D0", input_pin }, // 1
+		{ "D1", input_pin }, // 2
+		{ "D2", input_pin }, // 3
+		{ "D3", input_pin }, // 4
+		{ "D4", input_pin }, // 5
+		{ "D5", input_pin }, // 6
+		{ "D6", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "D7", input_pin }, // 9
+		{ "/EN", input_pin }, // 10
+		{ "S0", input_pin }, // 11
+		{ "S1", input_pin }, // 12
+		{ "S2", input_pin }, // 13
+		{ "/Y", output_pin }, // 14
+		{ "Y", output_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 
 
 static CHIP_LOGIC( 9312_n )
@@ -67,6 +90,6 @@ CHIP_DESC( 9312 ) =
         OUTPUT_PIN( 14 )
         OUTPUT_DELAY_NS( 10.0, 10.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

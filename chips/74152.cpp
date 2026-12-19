@@ -15,6 +15,27 @@ GND |7        8| C
     +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74152",
+	.shape = dip14,
+	.pins = {
+		{ "D4", input_pin }, // 1
+		{ "D3", input_pin }, // 2
+		{ "D2", input_pin }, // 3
+		{ "D1", input_pin }, // 4
+		{ "D0", input_pin }, // 5
+		{ "W", output_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "C", input_pin }, // 8
+		{ "B", input_pin }, // 9
+		{ "A", input_pin }, // 10
+		{ "D7", input_pin }, // 11
+		{ "D6", input_pin }, // 12
+		{ "D5", input_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 // Typical delays from the TI datasheet (SDLS054, 74151A W output):
 // data->W 8/8 ns, select->W 17/19 ns. The select buffers add the difference.
 
@@ -57,5 +78,5 @@ CHIP_DESC(74152) =
 		OUTPUT_PIN(6)
 		OUTPUT_DELAY_NS(8.0, 8.0),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

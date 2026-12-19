@@ -158,6 +158,29 @@ AMP 53137
       +----------+
 */
 
+CHIP_DEBUG {
+	.name = "53137",
+	.shape = dip16,
+	.pins = {
+		{ "A0", input_pin }, // 1
+		{ "/A0", input_pin }, // 2
+		{ "/A1", input_pin }, // 3
+		{ "A1", input_pin }, // 4
+		{ "", nc }, // 5
+		{ "Y2", output_pin }, // 6
+		{ "Y3", output_pin }, // 7
+		{ "", nc }, // 8
+		{ "A3", input_pin }, // 9
+		{ "/A3", input_pin }, // 10
+		{ "/A2", input_pin }, // 11
+		{ "A2", input_pin }, // 12
+		{ "", nc }, // 13
+		{ "Y1", output_pin }, // 14
+		{ "Y0", output_pin }, // 15
+		{ "", nc }, // 16
+	}
+};
+
 template<int BIT>
 CUSTOM_LOGIC( Dipswitch53137Desc::logic )
 {
@@ -225,7 +248,7 @@ CHIP_DESC( 53137 ) =
         OUTPUT_PIN( 7 )
         OUTPUT_DELAY_NS( 0.1, 0.1 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 
 

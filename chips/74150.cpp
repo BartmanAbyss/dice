@@ -20,6 +20,37 @@ GND |12      13| S2
     +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74150",
+	.shape = dip24,
+	.pins = {
+		{ "D7", input_pin }, // 1
+		{ "D6", input_pin }, // 2
+		{ "D5", input_pin }, // 3
+		{ "D4", input_pin }, // 4
+		{ "D3", input_pin }, // 5
+		{ "D2", input_pin }, // 6
+		{ "D1", input_pin }, // 7
+		{ "D0", input_pin }, // 8
+		{ "/EN", input_pin }, // 9
+		{ "/Y", output_pin }, // 10
+		{ "S3", input_pin }, // 11
+		{ "GND", gnd }, // 12
+		{ "S2", input_pin }, // 13
+		{ "S1", input_pin }, // 14
+		{ "S0", input_pin }, // 15
+		{ "D15", input_pin }, // 16
+		{ "D14", input_pin }, // 17
+		{ "D13", input_pin }, // 18
+		{ "D12", input_pin }, // 19
+		{ "D11", input_pin }, // 20
+		{ "D10", input_pin }, // 21
+		{ "D9", input_pin }, // 22
+		{ "D8", input_pin }, // 23
+		{ "Vcc", vcc }, // 24
+	}
+};
+
 static CHIP_LOGIC( 74150 )
 {
 	if(pin[9])
@@ -60,6 +91,6 @@ CHIP_DESC( 74150 ) =
         OUTPUT_PIN( 10 )
         OUTPUT_DELAY_NS( 23.0, 22.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

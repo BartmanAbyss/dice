@@ -35,7 +35,7 @@ CHIP_DEBUG{
 		{ "O2", output_pin }, // 8
 		{ "O3", output_pin }, // 9
 		{ "O4", output_pin }, // 10
-		{ "FE2", output_pin }, // 11
+		{ "FE2", input_pin }, // 11
 		{ "GND", gnd }, // 12
 		{ "FE1", input_pin }, // 13
 		{ "O5", output_pin }, // 14

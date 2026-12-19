@@ -16,6 +16,29 @@ VCC |5  7483 12| GND
     +----------+
 */
 
+CHIP_DEBUG {
+	.name = "7483",
+	.shape = dip16,
+	.pins = {
+		{ "A4", input_pin }, // 1
+		{ "S3", output_pin }, // 2
+		{ "A3", input_pin }, // 3
+		{ "B3", input_pin }, // 4
+		{ "Vcc", vcc }, // 5
+		{ "S2", output_pin }, // 6
+		{ "B2", input_pin }, // 7
+		{ "A2", input_pin }, // 8
+		{ "S1", output_pin }, // 9
+		{ "A1", input_pin }, // 10
+		{ "B1", input_pin }, // 11
+		{ "GND", gnd }, // 12
+		{ "CIN", input_pin }, // 13
+		{ "COUT", output_pin }, // 14
+		{ "S4", output_pin }, // 15
+		{ "B4", input_pin }, // 16
+	}
+};
+
 static CHIP_LOGIC( 7483_S0 )
 {
 	pin[9] = pin[10] ^ pin[11] ^ pin[13];
@@ -84,6 +107,6 @@ CHIP_DESC( 7483 ) =
         OUTPUT_PIN( 14 )
         OUTPUT_DELAY_NS( 9.0, 11.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

@@ -16,6 +16,29 @@ CLKA |7       10| CLKB
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "8277",
+	.shape = dip16,
+	.pins = {
+		{ "/RST", input_pin }, // 1
+		{ "/Q7A", output_pin }, // 2
+		{ "Q7A", output_pin }, // 3
+		{ "DSA", input_pin }, // 4
+		{ "D1A", input_pin }, // 5
+		{ "D0A", input_pin }, // 6
+		{ "CLKA", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "CLK", input_pin }, // 9
+		{ "CLKB", input_pin }, // 10
+		{ "D0B", input_pin }, // 11
+		{ "D1B", input_pin }, // 12
+		{ "DSB", input_pin }, // 13
+		{ "Q7B", output_pin }, // 14
+		{ "/Q7B", output_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 
 // TODO: Counts as 16 outputs on reset chip, change this?
 
@@ -223,6 +246,6 @@ CHIP_DESC( 8277 ) =
         OUTPUT_PIN( 15 )
         OUTPUT_DELAY_NS( 0.1, 0.1 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

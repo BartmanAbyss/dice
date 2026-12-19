@@ -20,6 +20,7 @@ enum InternalPin
 
 enum ChipShape 
 {
+	dip8,
 	dip14,
     dip16,
 	dip24,
@@ -187,6 +188,7 @@ struct ChipDesc
 
 #define CHIP_DESC( name ) ChipDesc chip_##name[]
 #define CHIP_DEBUG static ChipDebug chip_debug
+#define CHIP_DEBUG_NAMED( name ) static ChipDebug chip_debug_##name // for a second pinout in the same file
 
 #define CHIP_START( name ) 				ChipDesc(ChipLogic(&logic_##name))
 #define CUSTOM_CHIP_START( name )	    ChipDesc(CustomLogic(name))
@@ -201,6 +203,7 @@ struct ChipDesc
 #define OUTPUT_DELAY_PS( tp_lh, tp_hl ) .set_output_delay(double(tp_lh)*1e-12, double(tp_hl)*1e-12)
 #define CHIP_DESC_END                   ChipDesc(ChipLogic(NULL))
 #define CHIP_DESC_END_DEBUG   	        ChipDesc(ChipLogic(NULL)).set_debug(&chip_debug)
+#define CHIP_DESC_END_DEBUG_NAMED( name ) ChipDesc(ChipLogic(NULL)).set_debug(&chip_debug_##name)
 
 #define POS_EDGE_PIN( p ) (pin[p] && event_pin[p])
 #define NEG_EDGE_PIN( p ) (!pin[p] && event_pin[p])

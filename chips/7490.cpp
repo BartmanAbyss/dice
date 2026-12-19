@@ -16,6 +16,27 @@
 
 */
 
+CHIP_DEBUG {
+	.name = "7490",
+	.shape = dip14,
+	.pins = {
+		{ "/CLK1", input_pin }, // 1
+		{ "RST1", input_pin }, // 2
+		{ "RST2", input_pin }, // 3
+		{ "", nc }, // 4
+		{ "Vcc", vcc }, // 5
+		{ "SET1", input_pin }, // 6
+		{ "SET2", input_pin }, // 7
+		{ "Q2", output_pin }, // 8
+		{ "Q1", output_pin }, // 9
+		{ "GND", gnd }, // 10
+		{ "Q3", output_pin }, // 11
+		{ "Q0", output_pin }, // 12
+		{ "", nc }, // 13
+		{ "/CLK0", input_pin }, // 14
+	}
+};
+
 static CHIP_LOGIC( 7490A )
 {
 	if(pin[6] && pin[7])
@@ -108,6 +129,6 @@ CHIP_DESC( 7490 ) =
 		PREV_OUTPUT_PIN( 11 )
         OUTPUT_DELAY_NS( 21.0, 23.0 ),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 

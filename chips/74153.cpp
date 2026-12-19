@@ -16,6 +16,29 @@
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74153",
+	.shape = dip16,
+	.pins = {
+		{ "/1EN", input_pin }, // 1
+		{ "S1", input_pin }, // 2
+		{ "1A3", input_pin }, // 3
+		{ "1A2", input_pin }, // 4
+		{ "1A1", input_pin }, // 5
+		{ "1A0", input_pin }, // 6
+		{ "1Y", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "2Y", output_pin }, // 9
+		{ "2A0", input_pin }, // 10
+		{ "2A1", input_pin }, // 11
+		{ "2A2", input_pin }, // 12
+		{ "2A3", input_pin }, // 13
+		{ "S0", input_pin }, // 14
+		{ "/2EN", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static CHIP_LOGIC( 74153A )
 {
 	if(pin[1])                    pin[7] = 0;
@@ -49,6 +72,6 @@ CHIP_DESC( 74153 ) =
         OUTPUT_PIN( 9 )
         OUTPUT_DELAY_NS( 16.0, 18.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

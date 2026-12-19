@@ -16,6 +16,29 @@
           +----------+
 */
 
+CHIP_DEBUG {
+	.name = "9316",
+	.shape = dip16,
+	.pins = {
+		{ "/RST", input_pin }, // 1
+		{ "CLK", input_pin }, // 2
+		{ "P0", input_pin }, // 3
+		{ "P1", input_pin }, // 4
+		{ "P2", input_pin }, // 5
+		{ "P3", input_pin }, // 6
+		{ "ENP", input_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/LOAD", input_pin }, // 9
+		{ "ENT", input_pin }, // 10
+		{ "Q3", output_pin }, // 11
+		{ "Q2", output_pin }, // 12
+		{ "Q1", output_pin }, // 13
+		{ "Q0", output_pin }, // 14
+		{ "RCO", output_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 #if 0
 
 static CHIP_LOGIC( 9316_CLK )
@@ -126,7 +149,7 @@ CHIP_DESC( 9316 ) =
         OUTPUT_PIN( 15 )
         OUTPUT_DELAY_NS( 6.0, 2.0 ), // Somewhat arbitrary
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 
 
@@ -220,7 +243,7 @@ CHIP_DESC( 9316 ) =
         OUTPUT_PIN( 15 )
         OUTPUT_DELAY_NS( 6.0, 2.0 ), // Somewhat arbitrary
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 #elif 0
 
@@ -323,7 +346,7 @@ CHIP_DESC( 9316 ) =
         OUTPUT_PIN( 15 )
         OUTPUT_DELAY_NS( 6.0, 2.0 ), // Somewhat arbitrary
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 
 #else
@@ -478,7 +501,7 @@ CHIP_DESC( 9316 ) =
         OUTPUT_PIN( 15 )
         OUTPUT_DELAY_NS( 18.0, 17.0 ), // Somewhat arbitrary
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 
 #endif

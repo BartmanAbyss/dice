@@ -21,6 +21,29 @@ Texas Instruments: https://www.ti.com/lit/ds/symlink/sn74ls368a.pdf
 National Semi: https://www.onsemi.com/download/data-sheet/pdf/mc74hc393a-d.pdf
 */
 
+CHIP_DEBUG {
+	.name = "74368",
+	.shape = dip16,
+	.pins = {
+		{ "/1G", input_pin }, // 1
+		{ "1A1", input_pin }, // 2
+		{ "/1Y1", output_pin }, // 3
+		{ "1A2", input_pin }, // 4
+		{ "/1Y2", output_pin }, // 5
+		{ "1A3", input_pin }, // 6
+		{ "/1Y3", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/1Y4", output_pin }, // 9
+		{ "1A4", input_pin }, // 10
+		{ "/2Y1", output_pin }, // 11
+		{ "2A1", input_pin }, // 12
+		{ "/2Y2", output_pin }, // 13
+		{ "2A2", input_pin }, // 14
+		{ "/2G", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 // High impedance is not supported, disabled outputs read as 1 (like a floating TTL input)
 
 // The TI datasheet (sn74ls368a.pdf) only lists maximum delays for the standard parts, so these are typical 74LS368A values:
@@ -88,5 +111,5 @@ CHIP_DESC( 74368 ) =
 		INPUT_PINS(i2, 14) OUTPUT_PIN(13)
 		OUTPUT_DELAY_NS(7.0, 12.0),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };

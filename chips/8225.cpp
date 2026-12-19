@@ -7,15 +7,38 @@ Signetics 8225 (aka TI 7489)
 
        +--------+
     A0 |1     16| VCC
-   /CE |2     15| A2
-   /WE |3     14| A3 
-    D0 |4  82 13| A4
-   /Q0 |5  25 12| D4
-    D1 |6     11| /Q4
-   /Q1 |7     10| D3
-   GND |8      9| /Q3
+   /CE |2     15| A1
+   /WE |3     14| A2
+    D0 |4  82 13| A3
+   /Q0 |5  25 12| D3
+    D1 |6     11| /Q3
+   /Q1 |7     10| D2
+   GND |8      9| /Q2
        +--------+
 */
+
+CHIP_DEBUG {
+	.name = "8225",
+	.shape = dip16,
+	.pins = {
+		{ "A0", input_pin }, // 1
+		{ "/CE", input_pin }, // 2
+		{ "/WE", input_pin }, // 3
+		{ "D0", input_pin }, // 4
+		{ "/Q0", output_pin }, // 5
+		{ "D1", input_pin }, // 6
+		{ "/Q1", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/Q2", output_pin }, // 9
+		{ "D2", input_pin }, // 10
+		{ "/Q3", output_pin }, // 11
+		{ "D3", input_pin }, // 12
+		{ "A3", input_pin }, // 13
+		{ "A2", input_pin }, // 14
+		{ "A1", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
 
 // TODO: Optimize
 
@@ -82,6 +105,6 @@ CHIP_DESC( 8225 ) =
 	    OUTPUT_PIN( 11 )
 	    OUTPUT_DELAY_NS( 30.0, 35.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

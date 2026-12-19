@@ -16,6 +16,21 @@ When CV is not connected it is held at 2/3.VCC through a 5k/10k divider.
                              +------+--------+------*---+-----+
 */
 
+CHIP_DEBUG {
+	.name = "555",
+	.shape = dip8,
+	.pins = {
+		{ "GND", gnd }, // 1
+		{ "/TR", input_pin }, // 2
+		{ "Q", output_pin }, // 3
+		{ "/RST", input_pin }, // 4
+		{ "CV", input_pin }, // 5
+		{ "Thr", input_pin }, // 6
+		{ "Dis", output_pin }, // 7
+		{ "Vcc", vcc }, // 8
+	}
+};
+
 const double Mono555Desc::LN_3 = 1.0986122886681;
 
 CUSTOM_LOGIC( Mono555Desc::mono_555 )
@@ -80,6 +95,6 @@ CHIP_DESC( 555_Mono ) =
         OUTPUT_PIN( i4 )
         OUTPUT_DELAY_NS( 10.0, 10.0 ), // tp_lh will be overwritten
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

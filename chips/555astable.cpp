@@ -16,6 +16,21 @@ When CV is not connected it is held at 2/3.VCC through a 5k/10k divider.
                              +------+--------+------*---+-----+
 */
 
+CHIP_DEBUG {
+	.name = "555",
+	.shape = dip8,
+	.pins = {
+		{ "GND", gnd }, // 1
+		{ "/TR", input_pin }, // 2
+		{ "Q", output_pin }, // 3
+		{ "/RST", input_pin }, // 4
+		{ "CV", input_pin }, // 5
+		{ "Thr", input_pin }, // 6
+		{ "Dis", output_pin }, // 7
+		{ "Vcc", vcc }, // 8
+	}
+};
+
 const double Astable555Desc::LN_2 = 0.6931471805599453;
 
 CUSTOM_LOGIC( Astable555Desc::astable_555 )
@@ -94,5 +109,5 @@ CHIP_DESC( 555_Astable ) =
         OUTPUT_PIN( 3 )
         OUTPUT_DELAY_NS( 50.0, 50.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

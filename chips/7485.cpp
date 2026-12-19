@@ -17,6 +17,29 @@ OA<B |7       10| A0
 
 */
 
+CHIP_DEBUG {
+	.name = "7485",
+	.shape = dip16,
+	.pins = {
+		{ "B3", input_pin }, // 1
+		{ "IA<B", input_pin }, // 2
+		{ "IA=B", input_pin }, // 3
+		{ "IA>B", input_pin }, // 4
+		{ "OA>B", output_pin }, // 5
+		{ "OA=B", output_pin }, // 6
+		{ "OA<B", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "B0", input_pin }, // 9
+		{ "A0", input_pin }, // 10
+		{ "B1", input_pin }, // 11
+		{ "A1", input_pin }, // 12
+		{ "A2", input_pin }, // 13
+		{ "B2", input_pin }, // 14
+		{ "A3", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static CHIP_LOGIC( 7485_G )
 {
 	int A = pin[10] + 2*pin[12] + 4*pin[13] + 8*pin[15];
@@ -80,6 +103,6 @@ CHIP_DESC( 7485 ) =
         OUTPUT_PIN( 7 )
         OUTPUT_DELAY_NS( 12.0, 15.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

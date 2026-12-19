@@ -20,6 +20,37 @@
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "9311",
+	.shape = dip24,
+	.pins = {
+		{ "/Y0", output_pin }, // 1
+		{ "/Y1", output_pin }, // 2
+		{ "/Y2", output_pin }, // 3
+		{ "/Y3", output_pin }, // 4
+		{ "/Y4", output_pin }, // 5
+		{ "/Y5", output_pin }, // 6
+		{ "/Y6", output_pin }, // 7
+		{ "/Y7", output_pin }, // 8
+		{ "/Y8", output_pin }, // 9
+		{ "/Y9", output_pin }, // 10
+		{ "/Y10", output_pin }, // 11
+		{ "GND", gnd }, // 12
+		{ "/Y11", output_pin }, // 13
+		{ "/Y12", output_pin }, // 14
+		{ "/Y13", output_pin }, // 15
+		{ "/Y14", output_pin }, // 16
+		{ "/Y15", output_pin }, // 17
+		{ "/EN1", input_pin }, // 18
+		{ "/EN2", input_pin }, // 19
+		{ "S3", input_pin }, // 20
+		{ "S2", input_pin }, // 21
+		{ "S1", input_pin }, // 22
+		{ "S0", input_pin }, // 23
+		{ "Vcc", vcc }, // 24
+	}
+};
+
 
 template <int N>
 CHIP_LOGIC( 9311 )
@@ -119,6 +150,6 @@ CHIP_DESC( 9311 ) =
         OUTPUT_PIN( 17 )
         OUTPUT_DELAY_NS( 19.0, 19.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

@@ -18,6 +18,29 @@ Dual J-K flip-flops with set and reset.
                              +---+---+---+----+----*---+---+
 */
 
+CHIP_DEBUG {
+	.name = "7476",
+	.shape = dip16,
+	.pins = {
+		{ "/1CLK", input_pin }, // 1
+		{ "/1SET", input_pin }, // 2
+		{ "/1RST", input_pin }, // 3
+		{ "1J", input_pin }, // 4
+		{ "Vcc", vcc }, // 5
+		{ "/2CLK", input_pin }, // 6
+		{ "/2SET", input_pin }, // 7
+		{ "/2RST", input_pin }, // 8
+		{ "2J", input_pin }, // 9
+		{ "/2Q", output_pin }, // 10
+		{ "2Q", output_pin }, // 11
+		{ "2K", input_pin }, // 12
+		{ "GND", gnd }, // 13
+		{ "/1Q", output_pin }, // 14
+		{ "1Q", output_pin }, // 15
+		{ "1K", input_pin }, // 16
+	}
+};
+
 // TODO: Make positive pulse triggered instead of negative edge
 
 static CHIP_LOGIC( 7476A )
@@ -132,6 +155,6 @@ CHIP_DESC( 7476 ) =
 		OUTPUT_PIN( 10 )
 		OUTPUT_DELAY_NS( 6.0, 15.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

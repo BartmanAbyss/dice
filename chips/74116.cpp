@@ -20,6 +20,37 @@ Dual 4-bit latches with clear
       +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74116",
+	.shape = dip24,
+	.pins = {
+		{ "/1RST", input_pin }, // 1
+		{ "/1EN1", input_pin }, // 2
+		{ "/1EN2", input_pin }, // 3
+		{ "1D1", input_pin }, // 4
+		{ "1Q1", output_pin }, // 5
+		{ "1D2", input_pin }, // 6
+		{ "1Q2", output_pin }, // 7
+		{ "1D3", input_pin }, // 8
+		{ "1Q3", output_pin }, // 9
+		{ "1D4", input_pin }, // 10
+		{ "1Q4", output_pin }, // 11
+		{ "GND", gnd }, // 12
+		{ "/2RST", input_pin }, // 13
+		{ "/2EN1", input_pin }, // 14
+		{ "/2EN2", input_pin }, // 15
+		{ "2D1", input_pin }, // 16
+		{ "2Q1", output_pin }, // 17
+		{ "2D2", input_pin }, // 18
+		{ "2Q2", output_pin }, // 19
+		{ "2D3", input_pin }, // 20
+		{ "2Q3", output_pin }, // 21
+		{ "2D4", input_pin }, // 22
+		{ "2Q4", output_pin }, // 23
+		{ "Vcc", vcc }, // 24
+	}
+};
+
 static const uint8_t D1_PINS[]  = { 4, 6, 8, 10 };
 static const uint8_t Q1_PINS[]  = { 5, 7, 9, 11 };
 static const uint8_t D2_PINS[]  = { 16, 18, 20, 22 };
@@ -106,6 +137,6 @@ CHIP_DESC( 74116 ) =
     	OUTPUT_DELAY_NS( 19.0, 15.0 ),
 
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

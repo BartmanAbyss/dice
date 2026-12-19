@@ -17,6 +17,29 @@ Quad /S-/R latches.
 
 */
 
+CHIP_DEBUG {
+	.name = "74279",
+	.shape = dip16,
+	.pins = {
+		{ "/1R", input_pin }, // 1
+		{ "/1S1", input_pin }, // 2
+		{ "/1S2", input_pin }, // 3
+		{ "1Q", output_pin }, // 4
+		{ "/2R", input_pin }, // 5
+		{ "/2S", input_pin }, // 6
+		{ "2Q", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "3Q", output_pin }, // 9
+		{ "/3R", input_pin }, // 10
+		{ "/3S1", input_pin }, // 11
+		{ "/3S2", input_pin }, // 12
+		{ "4Q", output_pin }, // 13
+		{ "/4R", input_pin }, // 14
+		{ "/4S", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 static CHIP_LOGIC( 74279A )
 {
     if(!pin[2] || !pin[3])
@@ -88,5 +111,5 @@ CHIP_DESC( 74279 ) =
         PREV_OUTPUT_PIN( 13 )
         OUTPUT_DELAY_NS( 12.0, 15.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };

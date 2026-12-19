@@ -16,6 +16,29 @@ GND |8        9| /Y4         | 1 | 1 | X | X | 1 | 1 | 1 | 1 |
     +----------+             +---+---+---+---*---+---+---+---+
 */
 
+CHIP_DEBUG {
+	.name = "9301",
+	.shape = dip16,
+	.pins = {
+		{ "S2", input_pin }, // 1
+		{ "S3", input_pin }, // 2
+		{ "/Y5", output_pin }, // 3
+		{ "/Y6", output_pin }, // 4
+		{ "/Y7", output_pin }, // 5
+		{ "/Y8", output_pin }, // 6
+		{ "/Y9", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/Y4", output_pin }, // 9
+		{ "/Y3", output_pin }, // 10
+		{ "/Y2", output_pin }, // 11
+		{ "/Y1", output_pin }, // 12
+		{ "/Y0", output_pin }, // 13
+		{ "S1", input_pin }, // 14
+		{ "S0", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 template <int N>
 CHIP_LOGIC( 9301 )
 {
@@ -82,6 +105,6 @@ CHIP_DESC( 9301 ) =
         OUTPUT_PIN( 7 )
         OUTPUT_DELAY_NS( 23.0, 20.0 ),
 
-    CHIP_DESC_END
+    CHIP_DESC_END_DEBUG
 };
 

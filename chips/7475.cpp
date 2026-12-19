@@ -16,6 +16,29 @@ Dual 2-bit transparent latches with complementary outputs.
      +----------+
 */
 
+CHIP_DEBUG {
+	.name = "7475",
+	.shape = dip16,
+	.pins = {
+		{ "/1Q1", output_pin }, // 1
+		{ "1D1", input_pin }, // 2
+		{ "1D2", input_pin }, // 3
+		{ "2LE", input_pin }, // 4
+		{ "Vcc", vcc }, // 5
+		{ "2D1", input_pin }, // 6
+		{ "2D2", input_pin }, // 7
+		{ "/2Q2", output_pin }, // 8
+		{ "2Q2", output_pin }, // 9
+		{ "2Q1", output_pin }, // 10
+		{ "/2Q1", output_pin }, // 11
+		{ "GND", gnd }, // 12
+		{ "1LE", input_pin }, // 13
+		{ "/1Q2", output_pin }, // 14
+		{ "1Q2", output_pin }, // 15
+		{ "1Q1", output_pin }, // 16
+	}
+};
+
 static const uint8_t D_PINS[]  = { 2, 3, 6, 7 };
 static const uint8_t G_PINS[]  = { 13, 13, 4, 4 };
 static const uint8_t Q_PINS[]  = { 16, 15, 10, 9 };
@@ -74,6 +97,6 @@ CHIP_DESC( 7475 ) =
     CHIP_START_7475_Qn(2),
     CHIP_START_7475_Qn(3),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 

@@ -16,6 +16,29 @@
       +----------+
 */
 
+CHIP_DEBUG {
+	.name = "74155",
+	.shape = dip16,
+	.pins = {
+		{ "1EN1", input_pin }, // 1
+		{ "/1EN2", input_pin }, // 2
+		{ "S1", input_pin }, // 3
+		{ "/1Y3", output_pin }, // 4
+		{ "/1Y2", output_pin }, // 5
+		{ "/1Y1", output_pin }, // 6
+		{ "/1Y0", output_pin }, // 7
+		{ "GND", gnd }, // 8
+		{ "/2Y0", output_pin }, // 9
+		{ "/2Y1", output_pin }, // 10
+		{ "/2Y2", output_pin }, // 11
+		{ "/2Y3", output_pin }, // 12
+		{ "S0", input_pin }, // 13
+		{ "/2EN2", input_pin }, // 14
+		{ "/2EN1", input_pin }, // 15
+		{ "Vcc", vcc }, // 16
+	}
+};
+
 template<int N> CHIP_LOGIC( 74155A )
 {
     int S = 2*pin[3] + pin[13];
@@ -83,6 +106,6 @@ CHIP_DESC( 74155 ) =
         OUTPUT_PIN( 12 )
         OUTPUT_DELAY_NS( 21.0, 21.0 ),
 
-   	CHIP_DESC_END
+   	CHIP_DESC_END_DEBUG
 };
 

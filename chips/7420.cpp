@@ -16,6 +16,27 @@ GND |7        8| /2Y         | 1 | 1 | 1 | 1 | 0 |
 
 */
 
+CHIP_DEBUG {
+	.name = "7420",
+	.shape = dip14,
+	.pins = {
+		{ "1A", input_pin }, // 1
+		{ "1B", input_pin }, // 2
+		{ "", nc }, // 3
+		{ "1C", input_pin }, // 4
+		{ "1D", input_pin }, // 5
+		{ "/1Y", output_pin }, // 6
+		{ "GND", gnd }, // 7
+		{ "/2Y", output_pin }, // 8
+		{ "2A", input_pin }, // 9
+		{ "2B", input_pin }, // 10
+		{ "", nc }, // 11
+		{ "2C", input_pin }, // 12
+		{ "2D", input_pin }, // 13
+		{ "Vcc", vcc }, // 14
+	}
+};
+
 static CHIP_LOGIC( 7420A )
 {
 	pin[6] = (pin[1] & pin[2] & pin[4] & pin[5]) ^ 1;
@@ -38,7 +59,7 @@ CHIP_DESC( 7420 ) =
         OUTPUT_PIN( 8 )
         OUTPUT_DELAY_NS( 12.0, 8.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 
 
@@ -55,6 +76,6 @@ CHIP_DESC( 74S20 ) =
         OUTPUT_PIN( 8 )
         OUTPUT_DELAY_NS( 3.0, 3.0 ),
 
-	CHIP_DESC_END
+	CHIP_DESC_END_DEBUG
 };
 
