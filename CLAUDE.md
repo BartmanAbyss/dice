@@ -39,6 +39,11 @@ Runs a game without UI, as fast as possible, and writes what it produced:
 - `-vcd` writes all `TRACE`s plus any `-probe` (a `chip,pin` with its board prefix, or a net name). It gets large: about 450 MB for 600 ms of `monacogp`.
 - Set `SDL_AUDIO_DRIVER=dummy` to avoid sound output.
 
+## Working in this repo
+
+- Commit directly on `main`, don't create extra branches. Still only commit when asked.
+- Keep notes and preferences for Claude in this file, not in Claude's private memory folder.
+
 ## Architecture
 
 ### Descriptions → Circuit → event simulation
