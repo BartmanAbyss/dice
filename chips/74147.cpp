@@ -88,6 +88,7 @@ CHIP_DEBUG {
 	}
 };
 
+// TI datasheet (SDLS053): 10 ns typical. It depends on the path: 9/7 ns in-phase, 13/12 ns out-of-phase.
 CHIP_DESC(74147) =
 {
 	CHIP_START(74147A)

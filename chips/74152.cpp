@@ -15,8 +15,15 @@ GND |7        8| C
     +----------+
 */
 
+// Typical delays from the TI datasheet (SDLS054, 74151A W output):
+// data->W 8/8 ns, select->W 17/19 ns. The select buffers add the difference.
+
+static CHIP_LOGIC(74152_A) { pin[i1] = pin[10]; }
+static CHIP_LOGIC(74152_B) { pin[i2] = pin[9]; }
+static CHIP_LOGIC(74152_C) { pin[i3] = pin[8]; }
+
 static CHIP_LOGIC(74152) {
-	switch(4 * pin[8] + 2 * pin[9] + pin[10]) {
+	switch(4 * pin[i3] + 2 * pin[i2] + pin[i1]) {
 	case 0: pin[6] = pin[5] ^ 1; break;
 	case 1: pin[6] = pin[4] ^ 1; break;
 	case 2: pin[6] = pin[3] ^ 1; break;
@@ -30,8 +37,23 @@ static CHIP_LOGIC(74152) {
 
 CHIP_DESC(74152) =
 {
+	CHIP_START(74152_A)
+		INPUT_PINS(10)
+		OUTPUT_PIN(i1)
+		OUTPUT_DELAY_NS(10.0, 10.0),
+
+	CHIP_START(74152_B)
+		INPUT_PINS(9)
+		OUTPUT_PIN(i2)
+		OUTPUT_DELAY_NS(10.0, 10.0),
+
+	CHIP_START(74152_C)
+		INPUT_PINS(8)
+		OUTPUT_PIN(i3)
+		OUTPUT_DELAY_NS(10.0, 10.0),
+
 	CHIP_START(74152)
-		INPUT_PINS(1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13)
+		INPUT_PINS(1, 2, 3, 4, 5, 11, 12, 13, i1, i2, i3)
 		OUTPUT_PIN(6)
 		OUTPUT_DELAY_NS(8.0, 8.0),
 

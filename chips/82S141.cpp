@@ -74,6 +74,7 @@ CHIP_LOGIC( 82S141 )
     pin[P] = (RomDesc::get_data(rom, addr) >> BIT) & 1;
 }
 
+// The Signetics datasheet says 40 ns typical address access time, but that causes faint glitch lines in monacogp
 CHIP_DESC( 82S141 ) = 
 {
     CHIP_START( 82S141<0> )
