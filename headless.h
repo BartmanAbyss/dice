@@ -8,7 +8,7 @@
 
 // Run a circuit without UI and dump what it produced, for automated debugging.
 //   dice <game> -headless <ms> [-screenshot file.bmp [-interval <ms>]] [-vcd file.vcd] [-log file.txt] [-probe chip,pin]... [-key from-to:name]...
-//     [-frames file.csv] [-connect chip,pin=chip,pin]... [-defaults]
+//     [-frames file.csv] [-connect chip,pin=chip,pin]... [-defaults] [-threads n]
 struct HeadlessOptions {
 	double run_ms = 0;        // emulated time to run; 0 = headless mode disabled
 	std::string screenshot;   // last completed frame, as BMP
@@ -18,6 +18,7 @@ struct HeadlessOptions {
 	std::string frames;       // CSV file with the emulated time of each frame and how long it took, plus the probes
 	std::vector<DebugNet> probes;
 	std::vector<ConnectionOverride> connections; // inputs to connect to something else
+	int threads = 0;          // use fewer threads than possible
 	bool defaults = false;    // ignore the configuration files of the user
 
 	struct Key { double from_ms, to_ms; unsigned scancode; };

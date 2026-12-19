@@ -613,6 +613,7 @@ void Chip::update_inputs(uint32_t mask)
     Only call this if ChipDesc::isCombinational.
 
     enable_inputs: mask of inputs that should be used like an enable, see LAZY_EVALUATION_ENABLE
+    select_inputs: mask of inputs that should be disconnected when they don't matter, see LAZY_EVALUATION_SELECT
 
     - No cycle detection
     - If the chip has an input that can force a constant output (like /EN of a multiplexer),
@@ -621,12 +622,26 @@ void Chip::update_inputs(uint32_t mask)
     - If all outputs are disconnected, so are all inputs. When an output is connected again, it immediately
       has the correct value, changes that should still be delayed at that moment are not emulated.
 */
-void Chip::set_lazy(uint32_t enable_inputs)
+void Chip::set_lazy(uint32_t enable_inputs, uint32_t select)
 {
     lazy = optimization_disabled = true;
 
     const int num_inputs = input_links.size();
     if(num_inputs < 2) return;
+
+    if(select)
+    {
+        select_inputs = select;
+        select_irrelevant.resize(((1u << num_inputs) + 31) / 32);
+        for(uint32_t i = 0; i < (1u << num_inputs); i++)
+        {
+            // All combinations of the selects with these other inputs
+            bool same = true;
+            for(uint32_t s = select; s; s = (s - 1) & select)
+                same &= evaluate((i & ~select) | s) == evaluate(i & ~select);
+            if(same) select_irrelevant[i / 32] |= 1u << (i % 32);
+        }
+    }
 
     const uint32_t all_inputs = (1u << num_inputs) - 1;
 
@@ -674,18 +689,28 @@ uint32_t Chip::find_irrelevant_inputs(int pin, int value) const
     return ((1u << num_inputs) - 1) & ~relevant;
 }
 
+// Inputs that have no influence on the output at the moment
+uint32_t Chip::get_irrelevant_inputs() const
+{
+    if(is_disabled()) return disabled_inputs;
+    if(select_inputs && (select_irrelevant[inputs >> 5] >> (inputs & 0x1f)) & 1) return select_inputs;
+    return 0;
+}
+
 void Chip::disconnect_inputs(uint32_t mask)
 {
-    for(mask &= ~disconnected; mask; mask &= mask - 1)
+    for(mask &= ~(disconnected | fixed_inputs); mask; mask &= mask - 1)
     {
         const int i = std::countr_zero(mask);
         Chip* chip = input_links[i].chip;
 
-        // Includes VCC & GND, which don't cause events
-        if(chip->type == CUSTOM_CHIP) continue;
-
-        // Connected to multiple inputs, not all of them can be disconnected
-        if(chip->output_links[next_bit64(input_links[i].mask)].mask != (1 << i)) continue;
+        // Includes VCC & GND, which don't cause events. If a chip is connected to multiple inputs,
+        // not all of them can be disconnected
+        if(chip->type == CUSTOM_CHIP || chip->output_links[next_bit64(input_links[i].mask)].mask != (1 << i))
+        {
+            fixed_inputs |= 1u << i;
+            continue;
+        }
 
         disconnected |= 1u << i;
 
@@ -765,7 +790,7 @@ void Chip::wake_lazy()
 
     connect_inputs(~0u);
     output = evaluate();
-    if(is_disabled()) disconnect_inputs(disabled_inputs);
+    disconnect_inputs(get_irrelevant_inputs());
 }
 
 LazyGroup::LazyGroup(const std::vector<Chip*>& c) : chips(c)
@@ -833,8 +858,12 @@ void Chip::update_inputs_lazy(int mask)
 
     if(dormant) return; // some inputs can't be disconnected
 
-    const bool disabled = is_disabled();
-    if(!disabled && disconnected) connect_inputs(~0u);
+    uint32_t irrelevant = get_irrelevant_inputs();
+    while(disconnected & ~irrelevant) // twice if inputs that were disconnected until now make others relevant
+    {
+        connect_inputs(~irrelevant);
+        irrelevant = get_irrelevant_inputs();
+    }
 
     // Is our change already on its way through the tail? Then it can't be taken back anymore
     if(fused && pending_event <= circuit->global_time) split_tail();
@@ -846,7 +875,7 @@ void Chip::update_inputs_lazy(int mask)
     else if(pending_event && new_out == output)
         cancel_lazy();
 
-    if(disabled && (mask >> enable_pin) & 1) disconnect_inputs(disabled_inputs);
+    if(irrelevant & ~(disconnected | fixed_inputs)) disconnect_inputs(irrelevant);
 }
 
 /*

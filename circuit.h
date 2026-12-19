@@ -12,11 +12,13 @@
 #include "chips/video.h"
 #include "chips/audio.h"
 #include "chips/input.h"
+#include "pipeline.h"
 
 #define MIN_QUEUE_SIZE 256 // Initial size of the event queue
 
 struct CircuitDesc;
 class LedDisplay;
+class CircuitBuilder;
 
 struct QueueEntry {
 	uint64_t time;
@@ -109,8 +111,35 @@ public:
 	uint64_t queue_push(Chip* chip, uint64_t delay);
 	void queue_cleanup();
 	void run(int64_t time);
+	bool run_event(uint64_t limit);
 
 	static const double timescale;
+
+private:
+    // Later stages of the pipeline only use the event queue
+    explicit Circuit(const Circuit& circuit);
+    std::vector<std::unique_ptr<Circuit>> stages;
+    std::unique_ptr<Pipeline> pipeline;
+
+    friend class CircuitBuilder;
 };
+
+// Processes the next event if there is one before the limit
+inline bool Circuit::run_event(uint64_t limit)
+{
+    if(queue_size == 0) return false;
+
+    const QueueEntry* const q = &queue[queue_size - 1];
+    if(q->time >= limit) return false;
+
+    const QueueEntry event = *q;
+    queue_size--;
+    if(queue_size) _mm_prefetch((const char*)&q[-1].chip->inputs, _MM_HINT_T0);
+    global_time = event.time;
+
+    if(event.time == event.chip->pending_event)
+        event.chip->update_output();
+    return true;
+}
 
 #endif

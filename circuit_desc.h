@@ -18,7 +18,8 @@ enum CircuitDescType : uint8_t
     INPUT_INST,
     OPTIMIZATION_HINT,
     SUB_CIRCUIT,
-    TRACE_
+    TRACE_,
+    PIPELINE_INFO
 };
 
 struct ChipInstance
@@ -41,6 +42,14 @@ struct OptimizationHintDesc
     const char* chip;
     int queue_size;
     int subcycle_size;
+};
+
+struct PipelineDesc
+{
+    const char* chip;
+    int pin; // 0: whole chip
+    int stage;
+    bool copy;
 };
 
 struct NetDesc
@@ -74,6 +83,7 @@ struct TraceDesc {
 };
 
 struct NetTag {};
+struct PipelineTag {};
 
 struct CircuitEntry
 {
@@ -88,6 +98,7 @@ struct CircuitEntry
         const SubcircuitDesc sub_circuit;
         OptimizationHintDesc hint;
         TraceDesc trace;
+        PipelineDesc pipeline;
 
         constexpr U(const char* n, const ChipDesc* c, uintptr_t d) : instance({n, c, d}) { }
         constexpr U(const char* n1, uint8_t p1, const char* n2, uint8_t p2) : connection({n1, n2, p1, p2}) { }
@@ -96,6 +107,7 @@ struct CircuitEntry
         constexpr U(const AudioDesc* a) : audio(a) { }
         constexpr U(const InputDesc* i) : input(i) { }
         constexpr U(const char* c, int q, int s) : hint({c, q, s}) { }
+        constexpr U(const PipelineTag&, const char* c, int p, int s, bool copy) : pipeline({c, p, s, copy}) { }
         constexpr U(const char* n, const CircuitDesc* (*s)()) : sub_circuit({n, s}) { }
 		constexpr U(const char* n, TraceType t, std::initializer_list<TraceElem> e) : trace(n, t, e.size()) { std::copy_n(e.begin(), e.size(), trace.elems); }
 	} u;
@@ -109,6 +121,7 @@ struct CircuitEntry
 	constexpr CircuitEntry(const char* n1, uint8_t p1, const char* n2) : type(CONNECTION), u(n1, p1, n2, 0) {}
     constexpr CircuitEntry(const NetTag&, const char* n, const char* c, uint8_t p) : type(NET_LISTING), u(n, c, p) { }
     constexpr CircuitEntry(const char* c, int q, int s) : type(OPTIMIZATION_HINT), u(c, q, s) { }
+    constexpr CircuitEntry(const PipelineTag& t, const char* c, int p, int s, bool copy) : type(PIPELINE_INFO), u(t, c, p, s, copy) { }
     constexpr CircuitEntry(const char* n, const CircuitDesc* (*s)()) : type(SUB_CIRCUIT), u(n, s) { }
 	constexpr CircuitEntry(const char* n, TraceType t, std::initializer_list<TraceElem> e) : type(TRACE_), u(n, t, e) {}
     constexpr CircuitEntry(const VideoDesc* v) : type(VIDEO_INST), u(v) { }
@@ -166,6 +179,7 @@ struct CircuitDesc
     const Set<OptimizationHintDesc> get_hints() const { return Set<OptimizationHintDesc>(begin, end); }
     const Set<SubcircuitDesc> get_sub_circuits() const { return Set<SubcircuitDesc>(begin, end); }
 	const Set<TraceDesc> get_traces() const { return Set<TraceDesc>(begin, end); }
+    const Set<PipelineDesc> get_pipeline() const { return Set<PipelineDesc>(begin, end); }
 	const Set<NetDesc> get_nets() const { return Set<NetDesc>(begin, end); }
 };
 
@@ -178,6 +192,7 @@ template<> inline CircuitDescType CircuitDesc::GetType<InputDesc*>() { return IN
 template<> inline CircuitDescType CircuitDesc::GetType<OptimizationHintDesc>() { return OPTIMIZATION_HINT; }
 template<> inline CircuitDescType CircuitDesc::GetType<SubcircuitDesc>() { return SUB_CIRCUIT; }
 template<> inline CircuitDescType CircuitDesc::GetType<TraceDesc>() { return TRACE_; }
+template<> inline CircuitDescType CircuitDesc::GetType<PipelineDesc>() { return PIPELINE_INFO; }
 
 template<typename... T> constexpr int lazy_enable_pins(T... pins) { return ((1 << pins) | ...); }
 
@@ -205,9 +220,18 @@ template<typename... T> constexpr int lazy_enable_pins(T... pins) { return ((1 <
 // forces a constant output, or at least makes some other inputs irrelevant (like a high input of a priority encoder).
 // Those inputs are disconnected then, and everything that only feeds them sleeps.
 #define LAZY_EVALUATION_ENABLE(chip, ...) CircuitEntry(chip, 0, lazy_enable_pins(__VA_ARGS__)),
+// Same, but for multiplexers where the select inputs change often, and the data inputs are often all the same.
+// The select inputs are disconnected then.
+#define LAZY_EVALUATION_SELECT(chip, ...) CircuitEntry(chip, 0, lazy_enable_pins(__VA_ARGS__) | 1),
 // For the whole circuit: search less often for cycles where that keeps failing.
 // Can be much faster or much slower, depending on the game.
 #define OPTIMIZATION_BACKOFF CircuitEntry("*", 0, 0),
+// Simulate a chip on another thread, see pipeline.h. All others are in stage 0.
+// Signals can't go back to an earlier stage, so a gate whose output is needed there is moved to that one automatically.
+#define PIPELINE_STAGE(chip, stage) CircuitEntry(PipelineTag{}, chip, 0, stage, false),
+#define PIPELINE_STAGE_PIN(chip, pin, stage) CircuitEntry(PipelineTag{}, chip, pin, stage, false), // only the gate with this output
+// Have an additional copy of a chip in this stage, for signals that change very often, like clocks
+#define PIPELINE_COPY(chip, stage) CircuitEntry(PipelineTag{}, chip, 0, stage, true),
 
 #define OHM( val ) double(val)
 #define K_OHM( val ) (double(val)*1e3)

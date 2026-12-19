@@ -416,15 +416,19 @@ struct MainWindow {
 		auto emu_time = [&] { return int64_t(circuit->global_time * 1000000.0 * Circuit::timescale); };
 		auto& rtc = circuit->rtc;
 
-		// Keep the UI responsive if the emulation is slower than real time
+		// Keep the UI responsive if the emulation is slower than real time. Run until the condition is false, which is
+		// expected at the given emulated time. The steps are as long as possible, because the threads of the circuit
+		// have to wait for each other after each of them.
 		RealTimeClock elapsed;
-		auto run_while = [&](auto condition) {
-			while(condition() && elapsed.get_usecs() < 30000)
-				step(0.5e-3 / Circuit::timescale); // 0.5ms
+		auto run_while = [&](uint64_t expected_end, auto condition) {
+			while(condition() && elapsed.get_usecs() < 30000) {
+				const int64_t remaining = int64_t(expected_end - circuit->global_time);
+				step(std::clamp(remaining, int64_t(0.5e-3 / Circuit::timescale), int64_t(4e-3 / Circuit::timescale)));
+			}
 		};
 
 		if(!settings.throttle) {
-			run_while([] { return true; });
+			run_while(circuit->global_time + uint64_t(1. / Circuit::timescale), [] { return true; });
 			return;
 		}
 
@@ -438,10 +442,10 @@ struct MainWindow {
 				// Spread the work of a frame over all of its refreshes
 				refresh++;
 				const uint64_t end = video->last_frame_time + video->frame_period * refresh / num_refreshes;
-				run_while([&] { return circuit->global_time < end; });
+				run_while(end, [&] { return circuit->global_time < end; });
 			} else if(since_last_frame.get_usecs() > 0.8e6 * num_refreshes / refresh_rate) { // too fast if waiting for the refresh doesn't work
 				const uint64_t last_frame = video->last_frame_time;
-				run_while([&] { return video->last_frame_time == last_frame; });
+				run_while(last_frame + video->frame_period, [&] { return video->last_frame_time == last_frame; });
 				if(video->last_frame_time != last_frame) {
 					refresh = 0;
 					since_last_frame = elapsed; // since the start of this refresh
@@ -458,7 +462,7 @@ struct MainWindow {
 
 		// Real time continues while emulating, don't try to catch up with that
 		const int64_t end = rtc.get_usecs();
-		run_while([&] { return emu_time() < end; });
+		run_while(circuit->global_time + uint64_t((end - emu_time()) / (1000000.0 * Circuit::timescale)), [&] { return emu_time() < end; });
 	}
 
 	// Call this after anything that isn't normal running, e.g. a pause
@@ -636,6 +640,7 @@ int main(int argc, char** argv)
 	if(headless.enabled()) {
 		log_max_lines = SIZE_MAX; // keep everything for -log
 		Settings::use_files = !headless.defaults;
+		Pipeline::stage_limit = headless.threads;
 		Circuit::connection_overrides = headless.connections;
 		Circuit::game_traces = !headless.vcd.empty(); // they are slow
 	}

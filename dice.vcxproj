@@ -280,6 +280,8 @@
     <ClInclude Include="game_list.h" />
     <ClInclude Include="input_desc.h" />
     <ClInclude Include="log.h" />
+    <ClInclude Include="pipeline.h" />
+    <ClInclude Include="processors.h" />
     <ClInclude Include="manymouse\manymouse.h" />
     <ClInclude Include="phoenix\phoenix.hpp" />
     <ClInclude Include="realtime.h" />
@@ -424,6 +426,8 @@
     <ClCompile Include="games\wipeout.cpp" />
     <ClCompile Include="game_config.cpp" />
     <ClCompile Include="headless.cpp" />
+    <ClCompile Include="pipeline.cpp" />
+    <ClCompile Include="processors.cpp" />
     <ClCompile Include="schematic.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="manymouse\manymouse.c" />

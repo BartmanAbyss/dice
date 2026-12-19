@@ -114,6 +114,18 @@ public:
     
     void findConnections(std::string prefix, const CircuitDesc* desc);
     void applyOverrides();
+
+    // Pipeline
+    struct Copy { std::string name; int stage; };
+    std::map<std::string, int> chip_stages;
+    std::vector<Copy> copies;
+    std::map<std::pair<Chip*, int>, ChipDescPair> chip_copies; // for a chip and a stage
+    const int max_stages = Pipeline::max_stages();
+    void createStages(std::string prefix, const CircuitDesc* desc);
+    Circuit* getStage(int stage) const { return stage ? circuit->stages[stage - 1].get() : circuit; }
+    int findStage(const Chip* chip) const;
+    void pullBack();
+    void connectCopies();
     void makeAllConnections();
 
     const std::string getOutputInfo(const Chip* chip)
@@ -149,6 +161,13 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
     for(const SubcircuitDesc& d : desc->get_sub_circuits())
         converter.createNets(d.desc());
 
+    if(!enable_debugger) // it needs all chips to have the same time
+    {
+        converter.createStages("", desc);
+        for(const SubcircuitDesc& d : desc->get_sub_circuits())
+            converter.createStages(d.prefix, d.desc());
+    }
+
     // Construct special chips
     converter.createSpecialChips(desc);
 
@@ -165,6 +184,8 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
         converter.findConnections(d.prefix, d.desc());
 
     converter.applyOverrides();
+    converter.pullBack();
+    converter.connectCopies();
 
     if(enable_debugger) {
         debug_connections = std::move(converter.debug_connections); // before createTraces
@@ -211,6 +232,21 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
 
     audio.audio_init(this);
 
+    std::vector<Circuit*> all_stages = { this };
+    for(const auto& stage : stages)
+    {
+        stage->optimization_backoff = optimization_backoff;
+        all_stages.push_back(stage.get());
+    }
+    std::pair<Chip*, Chip*> wrong;
+    if(!Pipeline::check(chips, all_stages, &wrong))
+    {
+        log_print("ERROR: {} -> {} goes to an earlier stage of the pipeline, using only one thread", converter.getOutputInfo(wrong.first), converter.getOutputInfo(wrong.second));
+        for(Chip* chip : chips)
+            chip->circuit = this;
+        stages.clear();
+    }
+
     // Run VCC
     chips[0]->output = 1;
     for(LinkIterator it = chips[0]->output_links.begin(); it != chips[0]->output_links.end(); ++it)
@@ -222,13 +258,20 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
     for(auto& group : lazy_groups)
         group->start();
 
+    if(!stages.empty())
+    {
+        std::vector<Chip*> new_chips;
+        pipeline = std::make_unique<Pipeline>(all_stages, chips, new_chips);
+        chips.insert(chips.end(), new_chips.begin(), new_chips.end());
+    }
+
     for(Chip* chip : chips)
         chip->find_tail();
 
     // Later, this is done when the enable changes
     for(Chip* chip : chips)
-        if(chip->lazy && (!chip->group || chip == chip->group->leader()) && chip->is_disabled())
-            chip->disconnect_inputs(chip->disabled_inputs);
+        if(chip->lazy && (!chip->group || chip == chip->group->leader()))
+            chip->disconnect_inputs(chip->get_irrelevant_inputs());
 }
 
 void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, void* custom, int queue_size, int subcycle_size)
@@ -237,27 +280,43 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
     int chip = chips.size();
     const ChipDesc* lazy_desc = nullptr;
 
+    int chip_stage = 0;
+    if(auto it = chip_stages.find(name); it != chip_stages.end()) chip_stage = it->second;
+
     for(const ChipDesc* d = chip_desc; !d->endOfDesc(); d++)
     {
+        // This gate may be in a different stage of the pipeline
+        int stage = chip_stage;
+        if(auto it = chip_stages.find(std::format("{},{}", name, d->output_pin)); it != chip_stages.end()) stage = it->second;
+        Circuit* const circuit = getStage(stage);
+
         if(queue_size != 0)
             chips.push_back(new Chip(queue_size, subcycle_size, circuit, d, custom));
         else if(d->isCombinational()) // LAZY_EVALUATION, doesn't need a history
         {
             chips.push_back(new Chip(1, 64, circuit, d, custom));
 
-            // LAZY_EVALUATION_ENABLE
+            // LAZY_EVALUATION_ENABLE, or with bit 0: LAZY_EVALUATION_SELECT
             uint32_t enable_inputs = 0;
             for(int i = 0; d->input_pins[i]; i++)
                 if((uint32_t(subcycle_size) >> d->input_pins[i]) & 1)
                     enable_inputs |= 1u << i;
 
-            chips.back()->set_lazy(enable_inputs);
+            if(subcycle_size & 1)
+                chips.back()->set_lazy(0, enable_inputs);
+            else
+                chips.back()->set_lazy(enable_inputs);
 
-            if(!lazy_desc || lazy_desc->input_pins != d->input_pins || lazy_candidates.back().size() == LazyGroup::MAX_SIZE
-                || !chips.back()->has_same_enable(*lazy_candidates.back().back()))
-                lazy_candidates.emplace_back();
-            lazy_candidates.back().push_back(chips.back());
-            lazy_desc = d;
+            if(chips.back()->select_inputs)
+                lazy_desc = nullptr; // can't be in a group, because it disconnects the select inputs individually
+            else
+            {
+                if(!lazy_desc || lazy_desc->input_pins != d->input_pins || lazy_candidates.back().size() == LazyGroup::MAX_SIZE
+                    || !chips.back()->has_same_enable(*lazy_candidates.back().back()))
+                    lazy_candidates.emplace_back();
+                lazy_candidates.back().push_back(chips.back());
+                lazy_desc = d;
+            }
         }
         else
         {
@@ -395,6 +454,108 @@ void CircuitBuilder::createChips(std::string prefix, const CircuitDesc* desc)
         }
 
         createChip(instance.chip, prefix + instance.name, (void*)instance.custom_data, queue_size, subcycle_size);
+
+        for(const Copy& copy : copies)
+            if(copy.name == prefix + instance.name)
+            {
+                // Its parts are in the same order
+                size_t original = 0;
+                while(chip_map.find(copy.name)->second.first != chips[original]) original++;
+                const size_t first = chips.size();
+
+                const std::string name = std::format("{}@{}", copy.name, copy.stage);
+                chip_stages[name] = copy.stage;
+                createChip(instance.chip, name, (void*)instance.custom_data, queue_size, subcycle_size);
+                for(size_t i = first; i < chips.size(); i++)
+                    chip_copies[{ chips[original + i - first], copy.stage }] = { chips[i], instance.chip + (i - first) };
+            }
+    }
+}
+
+void CircuitBuilder::createStages(std::string prefix, const CircuitDesc* desc)
+{
+    for(const PipelineDesc& p : desc->get_pipeline())
+    {
+        // Not enough processor cores: the last stages are done together
+        const int stage = std::min(p.stage, max_stages - 1);
+        if(stage == 0) continue;
+
+        while(circuit->stages.size() < stage)
+            circuit->stages.push_back(std::unique_ptr<Circuit>(new Circuit(*circuit)));
+
+        const std::string name = prefix + p.chip;
+        if(!p.copy)
+            chip_stages[p.pin ? std::format("{},{}", name, p.pin) : name] = stage;
+        else if(std::none_of(copies.begin(), copies.end(), [&](const Copy& c) { return c.name == name && c.stage == stage; }))
+            copies.push_back({ name, stage });
+    }
+}
+
+int CircuitBuilder::findStage(const Chip* chip) const
+{
+    for(int i = 0; i < circuit->stages.size(); i++)
+        if(chip->circuit == circuit->stages[i].get()) return i + 1;
+    return 0;
+}
+
+// If a chip in an earlier stage needs the output of a chip, that one must be in the earlier stage, too
+void CircuitBuilder::pullBack()
+{
+    if(circuit->stages.empty()) return;
+
+    int count = 0;
+    for(bool changed = true; changed;)
+    {
+        changed = false;
+        auto pull = [&](Chip* chip, int stage) {
+            if(findStage(chip) <= stage) return;
+            chip->circuit = getStage(stage);
+            changed = true;
+            count++;
+        };
+
+        for(size_t i = 0; i < connection_list_in.size(); i++)
+            pull(connection_list_out[i].second.first, findStage(connection_list_in[i].second.first));
+
+        // They are looked up together
+        for(const auto& candidates : lazy_candidates)
+            for(Chip* a : candidates)
+                for(Chip* b : candidates)
+                    pull(a, findStage(b));
+    }
+    log_print("Pipeline: {} gates are needed in an earlier stage", count);
+}
+
+// Connects the copies of chips to the same inputs, and the chips in the same or later stages to the copy instead of the original
+void CircuitBuilder::connectCopies()
+{
+    if(chip_copies.empty()) return;
+
+    const size_t count = connection_list_in.size();
+    for(const auto& [key, copy] : chip_copies)
+        for(size_t i = 0; i < count; i++)
+        {
+            Chip* const source = connection_list_out[i].second.first;
+            if(connection_list_in[i].second.first != key.first) continue;
+
+            // Connections inside of the copy already exist
+            const bool exists = std::any_of(connection_list_in.begin(), connection_list_in.end(), [&](const Connection& c) {
+                return c.second.first == copy.first && c.first == connection_list_in[i].first; });
+            if(exists) continue;
+
+            connection_list_out.push_back(connection_list_out[i]);
+            connection_list_in.push_back(Connection(connection_list_in[i].first, copy));
+        }
+
+    for(size_t i = 0; i < connection_list_in.size(); i++)
+    {
+        auto& source = connection_list_out[i].second;
+        const int stage = findStage(connection_list_in[i].second.first);
+
+        // Sorted by stage, so this is the nearest one
+        const auto original = source.first;
+        for(auto it = chip_copies.lower_bound({ original, 0 }); it != chip_copies.end() && it->first.first == original; ++it)
+            if(it->first.second <= stage) source = it->second;
     }
 }
 
@@ -606,8 +767,15 @@ void CircuitBuilder::makeAllConnections()
     }
 }
 
+Circuit::Circuit(const Circuit& c)
+    : settings(c.settings), game_config(c.game_config), input(c.input), video(c.video), global_time(0), queue_size(0), queue(MIN_QUEUE_SIZE)
+{
+}
+
 Circuit::~Circuit()
 {
+    pipeline.reset(); // stops its threads
+
     for(std::vector<Chip*>::iterator it = chips.begin(); it != chips.end(); ++it)
     {
         if((*it)->type == BASIC_CHIP)
@@ -647,21 +815,17 @@ void Circuit::queue_cleanup()
 
 void Circuit::run(int64_t run_time)
 {
-    while(run_time > 0)
-	{        
-        if(queue_size == 0)
-		{
-			global_time += run_time;	
-			return;
-		}
+    if(pipeline)
+    {
+        pipeline->run(run_time);
+        return;
+    }
 
-        const QueueEntry* const q = &queue[--queue_size];
-        const QueueEntry event = *q;
-        if(queue_size) _mm_prefetch((const char*)&q[-1].chip->inputs, _MM_HINT_T0);
-        run_time -= event.time - global_time;
-        global_time = event.time;
-
-		if(global_time == event.chip->pending_event)
-			event.chip->update_output();
-	}
+    const uint64_t start = global_time;
+    while(int64_t(global_time - start) < run_time)
+        if(!run_event(~0ull))
+        {
+            global_time = start + run_time;
+            return;
+        }
 }

@@ -24,6 +24,7 @@ bool HeadlessOptions::parse(int argc, char** argv, int& i) {
 	if(auto v = value("-log")) { log = v; return true; }
 	if(strcmp(argv[i], "-defaults") == 0) { defaults = true; return true; }
 	if(auto v = value("-frames")) { frames = v; return true; }
+	if(auto v = value("-threads")) { threads = atoi(v); return true; }
 
 	auto parse_signal = [](const std::string& name) -> DebugNet {
 		auto comma = name.rfind(',');
@@ -139,7 +140,8 @@ int run_headless(const HeadlessOptions& options, Circuit& circuit, Video& video,
 		frames.reserve(size_t(options.run_ms / 10));
 		frames.push_back({ circuit.global_time, SDL_GetTicksNS(), {} });
 		video.on_frame = [&, probes = find_probes(options.probes, circuit)] {
-			Frame frame{ circuit.global_time, SDL_GetTicksNS(), {} };
+			// not the time of the circuit, its first stage is already further ahead
+			Frame frame{ video.last_frame_time, SDL_GetTicksNS(), {} };
 			for(const auto* events : probes) // empty if the signal didn't change yet
 				frame.probes += !events || events->empty() ? "," : events->back().value ? ",1" : ",0";
 			frames.push_back(std::move(frame));

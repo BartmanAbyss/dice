@@ -347,6 +347,9 @@ public:
 	int prev_output_mask;
     uint32_t disconnected = 0;      // Mask of inputs that are not up to date, see set_lazy
     uint32_t disabled_inputs = 0;   // Mask of inputs that don't matter if is_disabled
+    uint32_t select_inputs = 0;     // Mask of inputs that often don't matter because of the others, see LAZY_EVALUATION_SELECT
+    uint32_t fixed_inputs = 0;      // Mask of inputs that can't be disconnected
+    std::vector<uint32_t> select_irrelevant; // Bit for each combination of inputs: select_inputs don't matter
     uint64_t unplugged = 0;         // Mask of output links that were disconnected by lazy chips
 
     // Lazy chips followed by inverters/buffers that nobody else listens to, see find_tail
@@ -419,7 +422,8 @@ public:
 
     static void update_inputs_simple(Chip* chip, int mask);
 
-    void set_lazy(uint32_t enable_inputs = 0);
+    void set_lazy(uint32_t enable_inputs = 0, uint32_t select_inputs = 0);
+    uint32_t get_irrelevant_inputs() const;
     void update_inputs_lazy(int mask);
     void wake_lazy();
     void make_dormant();
@@ -428,7 +432,8 @@ public:
     void push_lazy();
     void cancel_lazy();
     void split_tail();
-    int evaluate() const { return (type == SIMPLE_CHIP ? lut_data >> inputs : lut[inputs >> 5] >> (inputs & 0x1f)) & 1; }
+    int evaluate() const { return evaluate(inputs); }
+    int evaluate(int in) const { return (type == SIMPLE_CHIP ? lut_data >> in : lut[in >> 5] >> (in & 0x1f)) & 1; }
     uint32_t find_irrelevant_inputs(int pin, int value) const;
     bool is_disabled() const { return enable_pin >= 0 && ((inputs >> enable_pin) & 1) == enable_inactive; }
     bool has_same_enable(const Chip& c) const { return enable_pin == c.enable_pin && enable_inactive == c.enable_inactive; }
