@@ -37,6 +37,9 @@
     <ClInclude Include="chips\8225.h">
       <Filter>chips</Filter>
     </ClInclude>
+    <ClInclude Include="chips\2111.h">
+      <Filter>chips</Filter>
+    </ClInclude>
     <ClInclude Include="chips\82S16.h">
       <Filter>chips</Filter>
     </ClInclude>
@@ -608,6 +611,12 @@
     <ClCompile Include="chips\82S131.cpp">
       <Filter>chips</Filter>
     </ClCompile>
+    <ClCompile Include="chips\2111.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
+    <ClCompile Include="chips\8216.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
     <ClCompile Include="chips\82S16.cpp">
       <Filter>chips</Filter>
     </ClCompile>
@@ -759,6 +768,9 @@
       <Filter>games</Filter>
     </ClCompile>
     <ClCompile Include="chips\82S141.cpp">
+      <Filter>chips</Filter>
+    </ClCompile>
+    <ClCompile Include="chips\74390.cpp">
       <Filter>chips</Filter>
     </ClCompile>
     <ClCompile Include="chips\74393.cpp">

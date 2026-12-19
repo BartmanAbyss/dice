@@ -23,6 +23,7 @@ enum ChipShape
 	dip8,
 	dip14,
     dip16,
+	dip18,
 	dip24,
     logic_not,
     logic_nand
@@ -190,7 +191,7 @@ struct ChipDesc
 #define CHIP_DEBUG static ChipDebug chip_debug
 #define CHIP_DEBUG_NAMED( name ) static ChipDebug chip_debug_##name // for a second pinout in the same file
 
-#define CHIP_START( name ) 				ChipDesc(ChipLogic(&logic_##name))
+#define CHIP_START( ... ) 				ChipDesc(ChipLogic(&logic_##__VA_ARGS__))
 #define CUSTOM_CHIP_START( name )	    ChipDesc(CustomLogic(name))
 #define INPUT_PINS( ... ) 			    .set_input_pins({__VA_ARGS__})
 #define EVENT_PINS( ... )               .set_event_pins({__VA_ARGS__})

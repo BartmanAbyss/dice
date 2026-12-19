@@ -11,6 +11,7 @@
 #include "chips/555mono.h"
 #include "chips/555pwm.h"
 #include "chips/74121.h"
+#include "chips/2111.h"
 #include "chips/82S16.h"
 #include "chips/8225.h"
 #include "chips/9602.h"
@@ -90,6 +91,7 @@ extern CHIP_DESC( 74259 );
 extern CHIP_DESC( 74279 );
 extern CHIP_DESC( 74367 );
 extern CHIP_DESC( 74368 );
+extern CHIP_DESC( 74390 );
 extern CHIP_DESC( 74393 );
 extern CHIP_DESC( 9301 );
 extern CHIP_DESC( 9310 );
@@ -102,6 +104,7 @@ extern CHIP_DESC( 9322 );
 extern CHIP_DESC( 8277 );
 
 extern CHIP_DESC( 74S287 );
+extern CHIP_DESC( 8216 );
 extern CHIP_DESC( 82S16 );
 extern CHIP_DESC( 82S115 );
 extern CHIP_DESC( 82S123 );
