@@ -33,6 +33,7 @@ using namespace nall;
 
 #include "log.h"
 #include "headless.h"
+#include "schematic.h"
 
 #ifdef _WIN32
 #include <dwmapi.h>
@@ -711,6 +712,7 @@ enum {
 const GameDesc* gameDesc{};
 
 std::set<DebugNet> extra_traces;
+SchematicView schematic;
 
 auto start_game = [&](uint64_t time = 0) {
 	wait_cursor w;
@@ -725,9 +727,34 @@ auto start_game = [&](uint64_t time = 0) {
 		extra_entries.push_back(CircuitEntry(t.name.c_str(), TRACE_NORMAL, { { t.chip.c_str(), t.pin } }));
 	CircuitDesc extra_desc(extra_entries);
 	main_window->circuit = new Circuit(main_window->settings, *main_window->input, *main_window->video, gameDesc->desc, &extra_desc, enable_debugger, gameDesc->command_line);
+	schematic.set_circuit(*main_window->circuit);
 	if(time)
 		main_window->circuit->run(time);
 	main_window->video->deactivate();
+};
+
+// named after the net, if there is one
+auto get_signal = [&](const std::string& chip, uint8_t pin) -> DebugNet {
+	const auto& nets = main_window->circuit->debug_nets;
+	if(auto it = std::find_if(nets.begin(), nets.end(), [&](const auto& n) { return n.chip == chip && n.pin == pin; }); it != nets.end())
+		return { .name = it->name, .chip = it->name, .pin = 0 };
+	return { .name = std::format("{},{}", chip, pin), .chip = chip, .pin = pin };
+};
+
+// the set of traces is fixed, so this needs a new circuit
+auto add_traces = [&](const std::set<DebugNet>& signals) {
+	extra_traces.insert(signals.begin(), signals.end());
+	run_queue.emplace_back([&] { start_game(main_window->circuit->global_time); });
+};
+
+schematic.on_trace = [&](const SchematicView::PinRef& output) {
+	for(const auto& trace : main_window->circuit->debug_traces)
+		for(const auto& e : trace->events)
+			if(e.chip == output.chip && e.pin == output.pin) {
+				log_print("{},{} is already traced as {}", output.chip, output.pin, trace->name);
+				return;
+			}
+	add_traces({ get_signal(output.chip, output.pin) });
 };
 
 if(argc > 1) {
@@ -839,6 +866,7 @@ if(headless.enabled()) {
 		}
 
 		main_window->refresh_rate = display.refresh_rate;
+		main_window->input->keyboard_captured = io.WantTextInput;
 		if(!enable_debugger || state == running)
 			main_window->run();
 
@@ -882,8 +910,6 @@ if(headless.enabled()) {
 			int32_t currentFrame = 0;
 			int32_t startFrame = -10;
 			int32_t endFrame = 64;
-
-			static std::string selectedChip, selectedPin;
 
 			ImGui::SetNextWindowBgAlpha(0.0f); // transparency for dock
 			ImGui::Begin("Debugger");
@@ -1070,47 +1096,33 @@ if(headless.enabled()) {
 						// right/top corner positioning
 						ImVec2 btn_pos(signal_cell.Max.x - ImGui::CalcTextSize("1").x - btn_size - 8, signal_cell.Min.y + 1);
 
-						ImGui::PushID(&dt);
+						ImGui::PushID(&dt->events[c]);
 							ImGui::SetCursorScreenPos(btn_pos);
 							if(ImGui::SmallButton("+")) {
-								log_print("Inspect trace: {} ({},{})", dt->name.c_str(), dt->events[0].chip, dt->events[0].pin);
+								log_print("Inspect trace: {} ({},{})", dt->name.c_str(), dt->events[c].chip, dt->events[c].pin);
 								ImGui::OpenPopup("popup", 0);
 							}
 
 							if(ImGui::BeginPopup("popup", 0)) {
 								std::set<DebugNet> items;
 								for(const auto& conn : main_window->circuit->debug_connections) {
-									if(conn.inChip == dt->events[0].chip) {
+									if(conn.inChip == dt->events[c].chip) {
 										if(conn.outChip == "_VCC" || conn.outChip == "_GND")
 											continue;
-										if(auto it = std::find_if(main_window->circuit->debug_nets.begin(), main_window->circuit->debug_nets.end(), [&](const auto& n) { return n.chip == conn.outChip && n.pin == conn.outPin; }); it != main_window->circuit->debug_nets.end())
-											items.insert({ .name = it->name, .chip = it->name, .pin = 0 });
-										else
-											items.insert({ .name = std::format("{},{}", conn.outChip, conn.outPin), .chip = conn.outChip, .pin = conn.outPin });
+										items.insert(get_signal(conn.outChip, conn.outPin));
 									}
 								}
 								for(const auto& i : items) {
-									if(ImGui::Selectable(i.name.c_str())) {
-										extra_traces.insert(i);
-										run_queue.emplace_back([=] {
-											start_game(main_window->circuit->global_time);
-										});
-									}
+									if(ImGui::Selectable(i.name.c_str()))
+										add_traces({ i });
 								}
-								if(ImGui::Selectable("Add All")) {
-									for(const auto& i : items)
-										extra_traces.insert(i);
-									run_queue.emplace_back([=] {
-										start_game(main_window->circuit->global_time);
-									});
-								}
+								if(ImGui::Selectable("Add All"))
+									add_traces(items);
 								ImGui::EndPopup();
 							}
 						ImGui::PopID();
-						if(ImGui::TableHilightHoverRow(table) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-							selectedChip = dt->events[0].chip;
-							selectedPin = dt->events[0].pin;
-						}
+						if(ImGui::TableHilightHoverRow(table) && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered())
+							schematic.select(dt->events[c].chip, dt->events[c].pin);
 					}
 				};
 
@@ -1223,62 +1235,7 @@ if(headless.enabled()) {
 			ImGui::SetNextWindowBgAlpha(0.0f); // transparency for dock
 			ImGui::Begin("Schematic");
 
-			if(auto it = std::find_if(main_window->circuit->debug_chips.begin(), main_window->circuit->debug_chips.end(), [&](const DebugChip& chip) { return chip.name == selectedChip; }); it != main_window->circuit->debug_chips.end()) {
-				const auto& chip = *it;
-				int chipHeight{}; // in lines
-				int numPins{};
-				switch(chip.debug->shape) {
-				case dip14:
-					numPins = 14;
-					chipHeight = 7;
-					break;
-				case dip16:
-					numPins = 16;
-					chipHeight = 8;
-					break;
-				case dip24:
-					numPins = 24;
-					chipHeight = 12;
-					break;
-				case logic_not:
-				case logic_nand:
-					numPins = 0;
-					chipHeight = 0;
-					break;
-				}
-
-				auto lineHeight = ImGui::GetTextLineHeightWithSpacing();
-				ImDrawList* draw_list = ImGui::GetWindowDrawList();
-				ImGui::SetCursorPos({ 200, 200 });
-				auto center = ImGui::GetCurrentWindow()->DC.CursorPos;
-				draw_list->AddRect(center - ImVec2(50, chipHeight * lineHeight / 2), center + ImVec2(50, chipHeight * lineHeight / 2), IM_COL32_WHITE);
-				draw_list->AddText(center + ImVec2{ -.5f * ImGui::CalcTextSize(chip.debug->name).x, 0 }, IM_COL32_WHITE, chip.debug->name);
-				draw_list->AddText(center + ImVec2{ -.5f * ImGui::CalcTextSize(chip.name.c_str()).x, chipHeight* lineHeight / 2}, IM_COL32_WHITE, chip.name.c_str());
-
-				for(int i = 0; i < numPins; i++) {
-					int x, y;
-					int xNumber, xName;
-					auto textNumber = std::format("{}", i + 1);
-					if(i < numPins / 2) {
-						x = -50;
-						xNumber = -5 - ImGui::CalcTextSize(textNumber.c_str()).x;
-						xName = 5;
-						y = i;
-					} else {
-						x = 50;
-						xNumber = 5;
-						xName = -5 - ImGui::CalcTextSize(chip.debug->pins[i].name).x;
-						y = numPins / 2 - 1 - (i - numPins / 2);
-					}
-					draw_list->AddText(center + ImVec2{ (float)x + xName, y * lineHeight - chipHeight * lineHeight / 2 }, IM_COL32_WHITE, chip.debug->pins[i].name);
-					draw_list->AddText(center + ImVec2{ (float)x + xNumber, y * lineHeight - chipHeight * lineHeight / 2 }, IM_COL32_WHITE, textNumber.c_str());
-				}
-
-				ImGui::Dummy({ 0,0 });
-			} else if(!selectedChip.empty()) {
-				ImGui::SetCursorPos({ 200, 200 });
-				ImGui::Text("No information for %s", selectedChip.c_str());
-			}
+			schematic.draw();
 			ImGui::End();
 
 

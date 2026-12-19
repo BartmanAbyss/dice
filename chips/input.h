@@ -121,6 +121,8 @@ private:
     std::vector<int> mouse_rel_x, mouse_rel_y;
     std::vector<SDL_Joystick*> joysticks;
 public:
+    bool keyboard_captured = false; // the user is typing into the UI
+
     Input();
     ~Input();
     void poll_input();

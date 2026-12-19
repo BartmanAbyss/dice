@@ -42,6 +42,7 @@ Runs a game without UI, as fast as possible, and writes what it produced:
 ## Working in this repo
 
 - Commit directly on `main`, don't create extra branches. Still only commit when asked.
+- Before asking whether to commit, run a code review (the `code-review` skill) on the pending changes. The user decides what to fix.
 - Keep notes and preferences for Claude in this file, not in Claude's private memory folder.
 
 ## Architecture
@@ -78,11 +79,12 @@ To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chi
 
 ### App and debugger (`main.cpp`)
 
-- `main.cpp` holds the SDL3/OpenGL setup, main loop and all ImGui windows: Debugger (traces), Schematic (WIP) and Console. Large commented-out blocks are old phoenix UI kept as porting reference, as are `ui/*_window.h` and `main_old.cpp` (not compiled). phoenix/nall is still used for utilities such as config and unzip.
+- `main.cpp` holds the SDL3/OpenGL setup, main loop and the ImGui windows: Debugger (traces), Schematic (its contents are in `schematic.cpp`) and Console. Large commented-out blocks are old phoenix UI kept as porting reference, as are `ui/*_window.h` and `main_old.cpp` (not compiled). phoenix/nall is still used for utilities such as config and unzip.
 - `Video` renders to an FBO texture, which the main loop draws as the background behind the ImGui windows.
 - For `VIDEO_MONITOR_TYPE(RGB)`, `Video` doesn't draw each color change with OpenGL. It adds up the brightness of each output pixel in software (`RgbBeam`) and uploads the finished frame.
 - Frame pacing (`Display` and `run_until_refresh` in `main.cpp`): the main loop waits for the compositor (`DwmFlush`), not for vsync, and emulates exactly one frame per refresh if the rates are within 1.5%. There is no buffering, so a frame must not take longer than a refresh. An FPS counter does not show dropped or repeated frames, so check on the screen after changing this.
 - With the debugger on, each `TRACE` adds a hidden `_TRACE_n` chip that records events into `Circuit::debug_traces`. The set of traces is fixed at construction, so the "+" button, which adds the signals feeding a chip, **rebuilds the circuit and re-simulates** to the current time. It does this through `run_queue`, so the circuit isn't deleted while the UI is iterating over it.
-- The Schematic window shows pinouts only for chips that define a `CHIP_DEBUG` block and end with `CHIP_DESC_END_DEBUG`. Templates are in a comment in `chip_desc.h`.
+- The Schematic window (`SchematicView`) shows one chip with the chips it is connected to and the wires between their pins. Clicking a neighbor moves it to the center. There is one `Node` per chip, which eases to the place that `layout` gives it, so any animation can be interrupted, and the chip we came from stays on its side. Wires are routed relative to the two chips. Connections that don't fit are only in the pin labels (`+N`). It copies what it needs in `set_circuit`, which `start_game` calls after each rebuild. Chips without a pinout are drawn as a box with inputs left and outputs right.
+- Pinouts exist only for chips that define a `CHIP_DEBUG` block and end with `CHIP_DESC_END_DEBUG`. All real ICs have one, the pseudo chips (inputs, clocks, capacitors, ...) don't. Templates are in a comment in `chip_desc.h`. Parts with the same pinout in one file share the block; use `CHIP_DEBUG_NAMED` for a second pinout (see `9602.cpp`).
 - `VCD_LOG` chips are the older alternative for tracing: they write `.vcd` files for GTKWave (`gtkwave.cmd`).
 - Settings are stored in `settings.cfg` in a `dice` folder under the user's config directory, with per-game DIP switch settings beside it.

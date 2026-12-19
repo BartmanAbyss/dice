@@ -913,6 +913,8 @@ int Input::getRelativeMouseY(unsigned mouse)
 
 bool Input::getKeyboardState(unsigned scancode)
 {
+    if(keyboard_captured) return false;
+
     // TODO scancode
     int numkeys;
     auto keys = SDL_GetKeyboardState(&numkeys);

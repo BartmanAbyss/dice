@@ -10,6 +10,7 @@
     <ClInclude Include="cirque.h" />
     <ClInclude Include="game_config.h" />
     <ClInclude Include="headless.h" />
+    <ClInclude Include="schematic.h" />
     <ClInclude Include="game_list.h" />
     <ClInclude Include="input_desc.h" />
     <ClInclude Include="realtime.h" />
@@ -424,6 +425,7 @@
     <ClCompile Include="circuit.cpp" />
     <ClCompile Include="game_config.cpp" />
     <ClCompile Include="headless.cpp" />
+    <ClCompile Include="schematic.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="settings.cpp" />
     <ClCompile Include="chips\2533.cpp">

@@ -274,6 +274,7 @@
     <ClInclude Include="games\wipeout.h" />
     <ClInclude Include="game_config.h" />
     <ClInclude Include="headless.h" />
+    <ClInclude Include="schematic.h" />
     <ClInclude Include="game_list.h" />
     <ClInclude Include="input_desc.h" />
     <ClInclude Include="log.h" />
@@ -415,6 +416,7 @@
     <ClCompile Include="games\wipeout.cpp" />
     <ClCompile Include="game_config.cpp" />
     <ClCompile Include="headless.cpp" />
+    <ClCompile Include="schematic.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="manymouse\manymouse.c" />
     <ClCompile Include="manymouse\windows_wminput.c" />

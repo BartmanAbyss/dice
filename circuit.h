@@ -49,7 +49,8 @@ struct DebugTraceCustomData {
 
 struct DebugChip {
     std::string name;
-    const ChipDebug* debug;
+    const ChipDebug* debug; // pinout, NULL if unknown
+    const ChipDesc* desc;
 };
 
 struct DebugConnection { // out -> in

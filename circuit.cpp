@@ -75,7 +75,9 @@ CUSTOM_LOGIC(trace) {
 
 CHIP_DESC(_TRACE) {
     CUSTOM_CHIP_START(trace)
-    INPUT_PINS(1)
+    INPUT_PINS(1),
+
+    CHIP_DESC_END
 };
 
 
@@ -270,13 +272,9 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
                 connection_list_in.push_back(Connection(d->input_pins[i], ChipDescPair(chips[chip], d)));
             }
 
-    for(const ChipDesc* d = chip_desc; ;  d++) {
-        if(d->endOfDesc()) {
-            if(d->debug)
-                debug_chips.push_back({ .name = name, .debug = d->debug });
-            break;
-        }
-    }
+    const ChipDesc* end = chip_desc;
+    while(!end->endOfDesc()) end++;
+    debug_chips.push_back({ .name = name, .debug = end->debug, .desc = chip_desc });
 }
 
 void CircuitBuilder::createSpecialChips(const CircuitDesc* desc)
