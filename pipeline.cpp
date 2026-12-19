@@ -251,11 +251,12 @@ void Pipeline::run_later(Stage& stage)
 		last_limit = limit;
 		waited = 0;
 
-		for(int events = 1;; events++)
-		{
-			// Signals from other stages go first if something else happens at the same time
-			Link* next = nullptr;
-			uint64_t time = limit;
+		// The next signal from another stage
+		Link* next;
+		uint64_t time;
+		auto find_next = [&] {
+			next = nullptr;
+			time = limit;
 			for(Link* link : stage.inputs)
 				if(link->next_read != link->written_before)
 					if(const uint64_t t = link->signals[link->next_read % Link::SIZE].time; t < time)
@@ -263,7 +264,12 @@ void Pipeline::run_later(Stage& stage)
 						next = link;
 						time = t;
 					}
+		};
+		find_next();
 
+		for(int events = 1;; events++)
+		{
+			// Signals from other stages go first if something else happens at the same time
 			if(!circuit.run_event(time))
 			{
 				if(!next) break;
@@ -272,6 +278,7 @@ void Pipeline::run_later(Stage& stage)
 				source->pending_event = time; // Chip::deactivate_outputs needs to know which input is changing
 				source->update_output();
 				next->next_read++;
+				find_next();
 			}
 
 			if(events % PUBLISH_INTERVAL == 0)

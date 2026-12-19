@@ -194,6 +194,7 @@ template<> inline CircuitDescType CircuitDesc::GetType<SubcircuitDesc>() { retur
 template<> inline CircuitDescType CircuitDesc::GetType<TraceDesc>() { return TRACE_; }
 template<> inline CircuitDescType CircuitDesc::GetType<PipelineDesc>() { return PIPELINE_INFO; }
 
+constexpr int LAZY_CLOCK_FLAG = 1 << 30; // not a pin
 template<typename... T> constexpr int lazy_enable_pins(T... pins) { return ((1 << pins) | ...); }
 
 #define VCC "_VCC", 1
@@ -220,9 +221,14 @@ template<typename... T> constexpr int lazy_enable_pins(T... pins) { return ((1 <
 // forces a constant output, or at least makes some other inputs irrelevant (like a high input of a priority encoder).
 // Those inputs are disconnected then, and everything that only feeds them sleeps.
 #define LAZY_EVALUATION_ENABLE(chip, ...) CircuitEntry(chip, 0, lazy_enable_pins(__VA_ARGS__)),
+// Same, but only for the gate with this output, if another gate of the chip must not be lazy
+#define LAZY_EVALUATION_ENABLE_GATE(chip, output, ...) CircuitEntry(chip "," #output, 0, lazy_enable_pins(__VA_ARGS__)),
 // Same, but for multiplexers where the select inputs change often, and the data inputs are often all the same.
 // The select inputs are disconnected then.
 #define LAZY_EVALUATION_SELECT(chip, ...) CircuitEntry(chip, 0, lazy_enable_pins(__VA_ARGS__) | 1),
+// Same, but for gates with an input from a clock that never stops and always has the same period.
+// The gate then calculates the edges of the clock on its own, and the clock is disconnected.
+#define LAZY_EVALUATION_CLOCK(chip, pin) CircuitEntry(chip, 0, (1 << pin) | LAZY_CLOCK_FLAG),
 // For the whole circuit: search less often for cycles where that keeps failing.
 // Can be much faster or much slower, depending on the game.
 #define OPTIMIZATION_BACKOFF CircuitEntry("*", 0, 0),

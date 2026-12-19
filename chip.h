@@ -1,6 +1,7 @@
 #ifndef CHIP_H
 #define CHIP_H
 
+#include <memory>
 #include <cstddef>
 #include <stdint.h>
 #include <vector>
@@ -334,6 +335,7 @@ public:
     bool optimization_disabled;
     bool lazy = false;              // See set_lazy
     bool dormant = false;           // No one is listening, output is not up to date
+    bool chained = false;           // Part of a chain, see push_lazy
     int8_t enable_pin = -1;         // Index of the input that can make others irrelevant
     int8_t enable_inactive = 0;     // Value of that input that does it
     int8_t group_index = 0;
@@ -342,6 +344,8 @@ public:
     alignas(64) std::vector<ChipLink> output_links;
     Cycle* current_cycle;
     uint64_t last_output_event;
+    Chip* chain_prev = nullptr;     // Neighbors in the chain, see push_lazy
+    Chip* chain_next = nullptr;
     uint64_t delivered = 0;         // While update_output is running: mask of output links that were already processed
 	int event_mask;
 	int prev_output_mask;
@@ -352,12 +356,20 @@ public:
     std::vector<uint32_t> select_irrelevant; // Bit for each combination of inputs: select_inputs don't matter
     uint64_t unplugged = 0;         // Mask of output links that were disconnected by lazy chips
 
-    // Lazy chips followed by inverters/buffers that nobody else listens to, see find_tail
-    Chip* tail = nullptr;           // Last chip of the chain
-    Chip* head = nullptr;           // In the last chip: first chip of the chain
-    uint64_t tail_delay[2] = {0, 0};// From the output of the head to that of the tail, indexed by the new output of the head
-    bool fused = false;             // pending_event isn't in the queue, only the resulting event of the tail is
-    bool tail_busy = false;         // The chips of the tail are processed individually at the moment
+    // Input from a clock that never stops, see LAZY_EVALUATION_CLOCK
+    struct ClockInput
+    {
+        int pin;
+        bool locked = false;        // The times of all edges are known, and the input is disconnected for good
+        int value = 0;              // Current value
+        int num_edges = 0;          // Seen until now
+        uint64_t edges[5] = {};     // Their times
+        uint64_t duration[2] = {};  // How long the clock stays low and high
+        uint64_t next_edge = 0;
+        uint64_t cause = 0;         // Edge that causes our pending event, can be in the future. 0 if it is another input
+        uint64_t postponed = 0;     // Time when the output changes if the next edge doesn't prevent it, see push_clocked
+    };
+    std::unique_ptr<ClockInput> clock;
 
     std::vector<ChipLink> input_links;
 
@@ -423,15 +435,20 @@ public:
     static void update_inputs_simple(Chip* chip, int mask);
 
     void set_lazy(uint32_t enable_inputs = 0, uint32_t select_inputs = 0);
+    void set_clock_input(uint32_t input);
+    void learn_clock();
+    void update_clock();
+    void follow_clock(bool with_chain = true);
+    void push_clocked(uint64_t time);
+    void update_inputs_clocked();
     uint32_t get_irrelevant_inputs() const;
     void update_inputs_lazy(int mask);
     void wake_lazy();
     void make_dormant();
-    Chip* next_in_tail() const;
-    void find_tail();
     void push_lazy();
-    void cancel_lazy();
-    void split_tail();
+    void push_lazy(uint64_t cause, uint64_t limit);
+    void split_chain();
+    Chip* finish_chain();
     int evaluate() const { return evaluate(inputs); }
     int evaluate(int in) const { return (type == SIMPLE_CHIP ? lut_data >> in : lut[in >> 5] >> (in & 0x1f)) & 1; }
     uint32_t find_irrelevant_inputs(int pin, int value) const;

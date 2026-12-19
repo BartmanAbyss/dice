@@ -736,6 +736,9 @@ void Chip::connect_inputs(uint32_t mask)
         Chip* chip = input_links[i].chip;
 
         if(chip->dormant) chip->wake_lazy();
+        else if(chip->chained) chip->split_chain(); // it has another listener now
+
+        if(clock) clock->num_edges = 0; // may have missed some
 
         chip->unplugged &= ~input_links[i].mask;
         for(Cycle* c = chip->current_cycle; c; c = c->parent_cycle)
@@ -754,9 +757,10 @@ void Chip::connect_inputs(uint32_t mask)
 
 void Chip::make_dormant()
 {
+    if(chained) split_chain();
     dormant = true;
     pending_event = 0;
-    fused = tail_busy = false; // the tail is already dormant
+    if(clock) clock->postponed = 0;
 
     if(group)
     {
@@ -789,8 +793,102 @@ void Chip::wake_lazy()
     }
 
     connect_inputs(~0u);
+    if(clock && clock->locked) update_clock();
     output = evaluate();
     disconnect_inputs(get_irrelevant_inputs());
+    if(clock && clock->locked) follow_clock();
+}
+
+/*
+    Chips with a clock input, see LAZY_EVALUATION_CLOCK. First, they behave like any lazy chip and look at the clock.
+    When its period is known, they disconnect it and calculate its edges on their own: after each change of the output
+    or another input, the next change caused by the clock is put into the queue, if there is one. It's taken back if
+    another input changes before that edge. So there is only one event for each change of the output,
+    and none at all while the clock doesn't matter. If nobody else needs the clock, it can sleep.
+*/
+void Chip::set_clock_input(uint32_t input)
+{
+    if(input)
+        clock = std::make_unique<ClockInput>(ClockInput{ .pin = std::countr_zero(input) });
+}
+
+// Called after each edge of the clock until it is locked
+void Chip::learn_clock()
+{
+    ClockInput& c = *clock;
+    std::copy(c.edges + 1, c.edges + 5, c.edges);
+    c.edges[4] = circuit->global_time;
+    if(++c.num_edges < 5) return;
+
+    auto get_duration = [&](int i) { return c.edges[i + 1] - c.edges[i]; };
+    if(get_duration(0) != get_duration(2) || get_duration(1) != get_duration(3)) return;
+
+    disconnect_inputs(1u << c.pin);
+    if(!((disconnected >> c.pin) & 1)) return; // not possible
+    disconnected &= ~(1u << c.pin);
+    fixed_inputs |= 1u << c.pin; // don't connect it again
+
+    c.locked = true;
+    c.value = (inputs >> c.pin) & 1;
+    c.duration[c.value] = get_duration(2);
+    c.duration[c.value ^ 1] = get_duration(3);
+    c.next_edge = circuit->global_time + c.duration[c.value];
+}
+
+void Chip::update_clock()
+{
+    ClockInput& c = *clock;
+    const uint64_t global_time = circuit->global_time;
+    if(c.next_edge <= global_time)
+    {
+        const uint64_t period = c.duration[0] + c.duration[1];
+        if(global_time - c.next_edge > 4 * period)
+            c.next_edge += (global_time - c.next_edge) / period * period;
+        while(c.next_edge <= global_time)
+        {
+            c.value ^= 1;
+            c.next_edge += c.duration[c.value];
+        }
+    }
+    inputs = (inputs & ~(1 << c.pin)) | (c.value << c.pin);
+}
+
+// Puts the next change of the output that is caused by the clock into the queue, if there is one.
+// Call this when there is no pending event. with_chain: see push_lazy
+void Chip::follow_clock(bool with_chain)
+{
+    update_clock();
+
+    ClockInput& c = *clock;
+    uint64_t next_edge = c.next_edge; // after the cause
+    if(evaluate() != output) // the last edge hasn't arrived at the output yet
+    {
+        c.cause = c.next_edge - c.duration[c.value];
+    }
+    else
+    {
+        if(evaluate(inputs ^ (1 << c.pin)) == output) return;
+        c.cause = c.next_edge;
+        next_edge += c.duration[c.value ^ 1];
+    }
+
+    // The whole chain must be finished before our next change
+    push_lazy(c.cause, with_chain ? next_edge + delay[output ^ 1] : 0);
+}
+
+// The output is going to change at this time, because of another input than the clock
+void Chip::push_clocked(uint64_t time)
+{
+    ClockInput& c = *clock;
+    c.cause = 0;
+    if(c.next_edge <= time)
+    {
+        // The clock could take that back, so look at it again then
+        c.postponed = time;
+        pending_event = circuit->queue_push(this, c.next_edge - circuit->global_time);
+    }
+    else
+        push_lazy(time - delay[output], c.next_edge + delay[output ^ 1]);
 }
 
 LazyGroup::LazyGroup(const std::vector<Chip*>& c) : chips(c)
@@ -835,12 +933,12 @@ void LazyGroup::update_inputs(int mask)
     for(; changed; changed &= changed - 1)
     {
         Chip* chip = chips[std::countr_zero(changed)];
-        if(chip->fused && chip->pending_event <= l->circuit->global_time) chip->split_tail();
+        if(chip->chained) chip->split_chain();
 
         if(chip->pending_event == 0)
             chip->push_lazy();
         else
-            chip->cancel_lazy();
+            chip->pending_event = 0;
     }
 
     if(disabled && (mask >> l->enable_pin) & 1) l->disconnect_inputs(l->disabled_inputs);
@@ -854,9 +952,21 @@ void Chip::update_inputs_lazy(int mask)
         return;
     }
 
+    if(chained) split_chain();
+
     inputs ^= mask;
 
     if(dormant) return; // some inputs can't be disconnected
+
+    if(clock)
+    {
+        if(clock->locked)
+        {
+            update_inputs_clocked();
+            return;
+        }
+        if((mask >> clock->pin) & 1) learn_clock();
+    }
 
     uint32_t irrelevant = get_irrelevant_inputs();
     while(disconnected & ~irrelevant) // twice if inputs that were disconnected until now make others relevant
@@ -865,137 +975,140 @@ void Chip::update_inputs_lazy(int mask)
         irrelevant = get_irrelevant_inputs();
     }
 
-    // Is our change already on its way through the tail? Then it can't be taken back anymore
-    if(fused && pending_event <= circuit->global_time) split_tail();
-
     const int new_out = evaluate();
 
     if(new_out != output && pending_event == 0)
         push_lazy();
     else if(pending_event && new_out == output)
-        cancel_lazy();
+        pending_event = 0;
+
+    if(clock && clock->locked && !pending_event) follow_clock(); // just learned
 
     if(irrelevant & ~(disconnected | fixed_inputs)) disconnect_inputs(irrelevant);
 }
 
-/*
-    If the output of a lazy chip is only connected to an inverter or buffer, what happens there is already known:
-    the same change, a bit later. So for a chain of such chips (the tail), only the event of the last one
-    is put into the queue. The result is the same as with individual events.
-
-    If the inputs change again while a change is on its way through the tail, the chain is split and the chips are
-    processed individually until everything has settled.
-*/
-Chip* Chip::next_in_tail() const
+// Another input than the clock has changed
+void Chip::update_inputs_clocked()
 {
-    if(!lazy || output_links.size() != 1) return nullptr;
+    ClockInput& c = *clock;
+    const uint64_t global_time = circuit->global_time;
 
-    Chip* chip = output_links[0].chip;
-    if(!chip->lazy || chip->group || chip->input_links.size() != 1) return nullptr;
-    if((chip->lut_data & 1) == ((chip->lut_data >> 1) & 1)) return nullptr; // constant
-    return chip;
+    uint64_t time = 0; // of the change that is already on its way
+    if(c.postponed)
+        time = c.postponed;
+    else if(pending_event && c.cause <= global_time) // otherwise, the edge is still to come
+        time = pending_event;
+    c.postponed = 0;
+    pending_event = 0;
+    update_clock();
+
+    if((evaluate() != output) != (time != 0))
+        time = time ? 0 : global_time + delay[output];
+
+    if(time) push_clocked(time);
+    else follow_clock();
 }
 
-void Chip::find_tail()
+// The output of a lazy chip is going to change.
+//
+// Often, only one other chip listens, which is lazy, too, and its output will simply follow, because its other inputs
+// don't change: an inverter, or a gate or multiplexer whose other inputs let the signal pass. Then it's already known
+// what happens there, so for a chain of such chips, only the event of the last one is put into the queue.
+// The others have the time of their event in pending_event.
+//
+// Whenever something else happens to one of them, the chain is split (see split_chain), and the result is the same
+// as with individual events.
+//
+// cause: time when the input changes that causes this
+// limit: the last change of the chain must be before this time
+void Chip::push_lazy(uint64_t cause, uint64_t limit)
 {
-    // Not the first chip of the chain?
-    if(!group && input_links.size() == 1 && input_links[0].chip->next_in_tail() == this) return;
+    uint64_t time = std::max(cause + delay[output], circuit->global_time);
+    pending_event = time;
 
-    for(Chip* chip = next_in_tail(); chip; chip = chip->next_in_tail())
+    Chip* last = this;
+    for(;;)
     {
-        for(int value = 0; value < 2; value++)
-        {
-            int in = value;
-            for(Chip* c = output_links[0].chip; c != chip; c = c->output_links[0].chip)
-                in = (c->lut_data >> in) & 1;
-            tail_delay[value] += chip->delay[(chip->lut_data >> (in ^ 1)) & 1];
-        }
-        tail = chip;
+        const uint64_t listeners = last->active_outputs;
+        if(!std::has_single_bit(listeners)) break;
+
+        const ChipLink& link = last->output_links[next_bit64(listeners)];
+        Chip* chip = link.chip;
+        if(!chip->lazy || chip->group || chip->dormant || chip->pending_event || chip->select_inputs || chip->clock) break;
+        if(chip->enable_pin >= 0 && (link.mask >> chip->enable_pin) & 1) break; // also connects or disconnects inputs
+        if(chip->evaluate(chip->inputs ^ int(link.mask)) == chip->output) break;
+
+        if(time + chip->delay[chip->output] >= limit) break;
+        time += chip->delay[chip->output];
+        chip->pending_event = time;
+        chip->chain_prev = last;
+        last->chain_next = chip;
+        last->chained = chip->chained = true;
+        last = chip;
     }
-    if(tail) tail->head = this;
+
+    circuit->queue_push(last, time - circuit->global_time);
 }
 
-// The output is going to change
 void Chip::push_lazy()
 {
-    if(tail && tail_busy)
-    {
-        tail_busy = false;
-        for(Chip* chip = tail; chip != this; chip = chip->input_links[0].chip)
-            if(chip->pending_event) tail_busy = true;
-    }
-    else if(tail && tail->pending_event)
-    {
-        // The tail is changing its output right now, and that leads back to our inputs.
-        // It can't take another event yet. All chips before it have settled already.
-        tail_busy = true;
-        int value = output;
-        for(Chip* chip = output_links[0].chip;; chip = chip->output_links[0].chip)
-        {
-            chip->inputs = value;
-            if(chip == tail) break;
-            value = chip->output = (chip->lut_data >> value) & 1;
-        }
-    }
-    if(!tail || tail_busy)
-    {
-        pending_event = circuit->queue_push(this, delay[output]);
-        return;
-    }
-
-    fused = true;
-    pending_event = circuit->global_time + delay[output];
-    tail->pending_event = circuit->queue_push(tail, delay[output] + tail_delay[output ^ 1]);
+    push_lazy(circuit->global_time, ~0ull);
 }
 
-void Chip::cancel_lazy()
+// Brings all chips of the chain up to date, and gives the next one that will change its own event
+void Chip::split_chain()
 {
-    pending_event = 0;
-    if(fused)
-    {
-        fused = false;
-        tail->pending_event = 0;
-    }
-}
+    Chip* chip = this;
+    while(chip->chain_prev) chip = chip->chain_prev;
+    Chip* const head = chip;
 
-// Our output has changed, but that has not arrived at the end of the tail yet
-void Chip::split_tail()
-{
     const uint64_t global_time = circuit->global_time;
-    uint64_t time = pending_event;
-    int value = output; // Output of the previous chip before the change
-    bool changed = true;
-
-    fused = false;
-    tail_busy = true;
-    pending_event = 0;
-    output ^= 1;
-
-    for(Chip* chip = output_links[0].chip;; chip = chip->output_links[0].chip)
+    bool happened = true; // the events of all chips so far
+    while(chip)
     {
-        chip->inputs = value ^ (changed ? 1 : 0);
-        value = (chip->lut_data >> value) & 1;
-        chip->output = value;
+        Chip* next = chip->chain_next;
+        chip->chain_prev = chip->chain_next = nullptr;
+        chip->chained = false;
 
-        if(changed)
+        if(!happened)
+            chip->pending_event = 0;
+        else if(next) // the last one already has an event in the queue
         {
-            time += chip->delay[value];
-            if(time <= global_time && chip != tail)
+            if(chip->pending_event <= global_time)
             {
+                chip->last_output_event = chip->pending_event;
+                chip->pending_event = 0;
                 chip->output ^= 1;
+                next->inputs ^= chip->output_links[next_bit64(chip->active_outputs)].mask;
             }
             else
             {
-                changed = false;
-                if(chip != tail)
-                {
-                    tail->pending_event = 0;
-                    chip->pending_event = circuit->queue_push(chip, time - global_time);
-                }
+                happened = false;
+                chip->pending_event = circuit->queue_push(chip, chip->pending_event - global_time);
             }
         }
-        if(chip == tail) break;
+        chip = next;
     }
+
+    // Not a new chain, because the caller is about to change one of its chips
+    if(head->clock && head->clock->locked && !head->dormant && !head->pending_event) head->follow_clock(false);
+}
+
+// The event of the last chip has arrived, so all others have changed, too. Returns the first one
+Chip* Chip::finish_chain()
+{
+    chained = false;
+    Chip* chip = this;
+    for(; Chip* prev = chip->chain_prev; chip = prev)
+    {
+        chip->chain_prev = prev->chain_next = nullptr;
+        prev->chained = false;
+        prev->last_output_event = prev->pending_event;
+        prev->pending_event = 0;
+        prev->output ^= 1;
+        chip->inputs ^= prev->output_links[next_bit64(prev->active_outputs)].mask;
+    }
+    return chip;
 }
 
 void Chip::update_inputs_simple(Chip* chip, int mask)
@@ -1038,12 +1151,18 @@ void Chip::update_output()
 
     if(lazy) // no cycles
     {
-        if(head && head->fused)
+        if(chain_next) return; // an old event that happens to have the same time, the last chip has the real one
+        if(clock && clock->postponed) // see push_clocked, this is only an edge of the clock
         {
-            head->fused = false;
-            head->pending_event = 0;
-            head->output ^= 1;
+            const uint64_t time = clock->postponed;
+            clock->postponed = 0;
+            pending_event = 0;
+            update_clock();
+            if(evaluate() != output) push_clocked(time);
+            else follow_clock();
+            return;
         }
+        Chip* const head = chained ? finish_chain() : this;
 
         last_output_event = global_time;
         for(uint64_t mask = ~0ull; active_outputs & mask;)
@@ -1060,6 +1179,8 @@ void Chip::update_output()
 
         output ^= 1;
         pending_event = 0;
+
+        if(head->clock && head->clock->locked && !head->dormant && !head->pending_event) head->follow_clock();
         return;
     }
 

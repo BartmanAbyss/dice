@@ -115,6 +115,8 @@ public:
     void findConnections(std::string prefix, const CircuitDesc* desc);
     void applyOverrides();
 
+    std::map<std::string, OptimizationHintDesc> gate_hints; // "chip,pin" with the prefix of the board
+
     // Pipeline
     struct Copy { std::string name; int stage; };
     std::map<std::string, int> chip_stages;
@@ -265,16 +267,13 @@ Circuit::Circuit(const Settings& s, Input& i, Video& v, const CircuitDesc* desc,
         chips.insert(chips.end(), new_chips.begin(), new_chips.end());
     }
 
-    for(Chip* chip : chips)
-        chip->find_tail();
-
     // Later, this is done when the enable changes
     for(Chip* chip : chips)
         if(chip->lazy && (!chip->group || chip == chip->group->leader()))
             chip->disconnect_inputs(chip->get_irrelevant_inputs());
 }
 
-void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, void* custom, int queue_size, int subcycle_size)
+void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, void* custom, int chip_queue_size, int chip_subcycle_size)
 {
     std::map<uint8_t, ChipDescPair> output_pin_map;
     int chip = chips.size();
@@ -290,25 +289,38 @@ void CircuitBuilder::createChip(const ChipDesc* chip_desc, std::string name, voi
         if(auto it = chip_stages.find(std::format("{},{}", name, d->output_pin)); it != chip_stages.end()) stage = it->second;
         Circuit* const circuit = getStage(stage);
 
+        // It may also have its own hint, see LAZY_EVALUATION_ENABLE_GATE
+        int queue_size = chip_queue_size, subcycle_size = chip_subcycle_size;
+        if(auto it = gate_hints.find(std::format("{},{}", name.substr(0, name.find('@')), d->output_pin)); it != gate_hints.end())
+        {
+            queue_size = it->second.queue_size;
+            subcycle_size = it->second.subcycle_size;
+        }
+
         if(queue_size != 0)
             chips.push_back(new Chip(queue_size, subcycle_size, circuit, d, custom));
         else if(d->isCombinational()) // LAZY_EVALUATION, doesn't need a history
         {
             chips.push_back(new Chip(1, 64, circuit, d, custom));
 
-            // LAZY_EVALUATION_ENABLE, or with bit 0: LAZY_EVALUATION_SELECT
+            // LAZY_EVALUATION_ENABLE, or with bit 0: LAZY_EVALUATION_SELECT, or with bit 30: LAZY_EVALUATION_CLOCK
             uint32_t enable_inputs = 0;
             for(int i = 0; d->input_pins[i]; i++)
-                if((uint32_t(subcycle_size) >> d->input_pins[i]) & 1)
+                if((uint32_t(subcycle_size & ~LAZY_CLOCK_FLAG) >> d->input_pins[i]) & 1)
                     enable_inputs |= 1u << i;
 
             if(subcycle_size & 1)
                 chips.back()->set_lazy(0, enable_inputs);
+            else if(subcycle_size & LAZY_CLOCK_FLAG)
+            {
+                chips.back()->set_lazy();
+                chips.back()->set_clock_input(enable_inputs);
+            }
             else
                 chips.back()->set_lazy(enable_inputs);
 
-            if(chips.back()->select_inputs)
-                lazy_desc = nullptr; // can't be in a group, because it disconnects the select inputs individually
+            if(chips.back()->select_inputs || chips.back()->clock)
+                lazy_desc = nullptr; // can't be in a group, because it disconnects these inputs individually
             else
             {
                 if(!lazy_desc || lazy_desc->input_pins != d->input_pins || lazy_candidates.back().size() == LazyGroup::MAX_SIZE
@@ -434,6 +446,7 @@ void CircuitBuilder::createChips(std::string prefix, const CircuitDesc* desc)
     {
         if(hint.queue_size) log_print("Hinting {}", hint.chip);
         hint_list[hint.chip] = hint;
+        if(strchr(hint.chip, ',')) gate_hints[prefix + hint.chip] = hint;
     }
 
     if(hint_list.count("*")) circuit->optimization_backoff = true;

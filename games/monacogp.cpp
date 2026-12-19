@@ -2246,6 +2246,8 @@ static CIRCUIT_LAYOUT(board77)
 
 	LAZY_EVALUATION_ENABLE(ic119, 2, 10) // low outside of the car
 	LAZY_EVALUATION(ic66) // the texture of the rough road only matters under the car
+	LAZY_EVALUATION_ENABLE_GATE(ic80, 6, 5) // low outside of the car. Not the other gates, 8 is part of a feedback loop
+	LAZY_EVALUATION(ic14) // so does the picture of the bridge
 
 	// Graphics PROMs and their multiplexers. Not the comparators for the position of the car (IC17, IC18, IC41, IC42),
 	// they clear counters and cost twice as much when lazy
@@ -5055,6 +5057,7 @@ static CIRCUIT_LAYOUT(board78)
 	LAZY_EVALUATION_ENABLE(ic9, 2, 13) // low if there is no signal
 	LAZY_EVALUATION(ic10)
 	LAZY_EVALUATION(ic13)
+	LAZY_EVALUATION_CLOCK(ic14, 4) // the 7 MHz clock makes the dots of extended play
 	LAZY_EVALUATION_ENABLE(ic15, 9) // low if there is no extended play
 	LAZY_EVALUATION(ic16)
 	LAZY_EVALUATION(ic19)
@@ -5082,6 +5085,11 @@ static CIRCUIT_LAYOUT(board78)
 	PIPELINE_STAGE(ic113, 1)
 	PIPELINE_STAGE(ic119, 1)
 	PIPELINE_STAGE(ic120, 1)
+	PIPELINE_COPY(ic6, 1) // bridge, the game needs it only under the car and for the other cars
+	PIPELINE_COPY(ic11, 1)
+	PIPELINE_COPY(ic12, 1)
+	PIPELINE_COPY(ic17, 1)
+	PIPELINE_COPY("IC12_17", 1)
 	PIPELINE_COPY(ic118, 1)
 	PIPELINE_COPY("CRYSTAL", 1)
 	PIPELINE_COPY(ic109, 1) // 7 MHz
@@ -5111,12 +5119,11 @@ static CIRCUIT_LAYOUT(board78)
 	PIPELINE_STAGE(ic66, 2)
 	PIPELINE_STAGE(ic79, 2)
 	PIPELINE_STAGE(ic86, 2)
+	PIPELINE_STAGE_PIN(ic9, 6, 2)
 	PIPELINE_STAGE_PIN(ic9, 8, 2)
-	PIPELINE_COPY("CRYSTAL", 2) // the 7 MHz clock for IC14
-	PIPELINE_COPY(ic109, 2)
+	PIPELINE_COPY("CRYSTAL", 2)
+	PIPELINE_COPY(ic109, 2) // 7 MHz for IC79, and for IC14 to learn its period
 
-	PIPELINE_STAGE_PIN(ic19, 12, 3)
-	PIPELINE_STAGE_PIN(ic3, 8, 3)
 	PIPELINE_STAGE_PIN(ic3, 6, 3)
 	PIPELINE_STAGE_PIN(ic3, 4, 3)
 	PIPELINE_STAGE_PIN(ic3, 2, 3)
