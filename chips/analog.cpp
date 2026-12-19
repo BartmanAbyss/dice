@@ -8,10 +8,12 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <emmintrin.h>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -152,16 +154,48 @@ Matrix exponential(Matrix a, int n)
 	return result;
 }
 
-// Matrix * vector
-inline void apply(const Matrix& m, const double* x, int columns, double* result, int rows)
+// For apply: groups of 4 rows, the last one may have 2, each column by column. Missing rows are 0
+constexpr int padded(int rows) { return (rows + 1) & ~1; }
+Matrix pack(const double* m, int rows, int columns)
 {
-	const double* row = m.data();
-	for(int r = 0; r < rows; r++, row += columns)
+	Matrix result;
+	result.reserve(padded(rows) * columns);
+	for(int r = 0; r < rows; r += 4)
+		for(int c = 0; c < columns; c++)
+			for(int i = r; i < std::min(r + 4, padded(rows)); i++) result.push_back(i < rows ? m[i * columns + c] : 0);
+	return result;
+}
+
+// Packed matrix * vector. Writes padded(rows) results, and returns true if one of them is below -TOLERANCE.
+// The compiler unrolls the loops over the columns if their number is known (0: it isn't).
+// The elements of x are read one by one, because reading pairs that were just written separately is slow
+template<int COLUMNS> inline bool apply(const Matrix& m, const double* x, int columns, double* result, int rows)
+{
+	if constexpr(COLUMNS != 0) columns = COLUMNS;
+	const double* p = m.data();
+	const __m128d limit = _mm_set1_pd(-TOLERANCE);
+	__m128d below = _mm_setzero_pd();
+	for(; rows > 2; rows -= 4, result += 4)
 	{
-		double sum = 0;
-		for(int c = 0; c < columns; c++) sum += row[c] * x[c];
-		result[r] = sum;
+		__m128d a = _mm_setzero_pd(), b = a;
+		for(int c = 0; c < columns; c++, p += 4)
+		{
+			const __m128d v = _mm_set1_pd(x[c]);
+			a = _mm_add_pd(a, _mm_mul_pd(_mm_loadu_pd(p), v));
+			b = _mm_add_pd(b, _mm_mul_pd(_mm_loadu_pd(p + 2), v));
+		}
+		_mm_storeu_pd(result, a);
+		_mm_storeu_pd(result + 2, b);
+		below = _mm_or_pd(below, _mm_or_pd(_mm_cmplt_pd(a, limit), _mm_cmplt_pd(b, limit)));
 	}
+	if(rows > 0)
+	{
+		__m128d a = _mm_setzero_pd();
+		for(int c = 0; c < columns; c++, p += 2) a = _mm_add_pd(a, _mm_mul_pd(_mm_loadu_pd(p), _mm_set1_pd(x[c])));
+		_mm_storeu_pd(result, a);
+		below = _mm_or_pd(below, _mm_cmplt_pd(a, limit));
+	}
+	return _mm_movemask_pd(below) != 0;
 }
 
 struct Element
@@ -187,7 +221,6 @@ struct Element
 struct Node
 {
 	std::string name;
-	double voltage = 0;
 	bool is_source = false; // its voltage doesn't depend on who else is connected
 };
 
@@ -196,20 +229,25 @@ struct Block
 	std::vector<int> elements;                 // all of them
 	std::vector<int> capacitors, stateful;
 	std::vector<int> inner, inputs;            // nodes, sorted
+	std::vector<int> exported;                 // inner nodes whose voltage is used outside of the equations
 	std::vector<std::pair<int, int>> controls; // state, pin: depends on a logic input
+	std::vector<std::pair<int, int>> resistors; // state, node: depends on the control voltage of a VariableResistor
 
 	std::vector<double> x, x_new;              // voltages of the capacitors, then the inputs, then 1
-	std::vector<double> voltages;              // of the inner nodes
+	std::vector<double> voltages;              // of the exported nodes
 	std::vector<double> check_values;
 	std::vector<int> states;
 	std::vector<int> timers;                   // for each state: ticks until a comparator changes, 0 if it doesn't
+	int active_timers = 0;
 
-	// Solution for one combination of states
+	void (*run)(AnalogBoard::Impl&, Block&, int ticks) = nullptr; // for this number of columns
+
+	// Solution for one combination of states. The matrices are packed
 	struct Check { int element; int other_state; };
 	struct Solution
 	{
 		std::array<Matrix, LEVELS + 1> step; // new voltages of the capacitors after 1, 2, 4 ... ticks
-		Matrix nodes;                        // voltages of the inner nodes
+		Matrix nodes;                        // voltages of the exported nodes
 		Matrix conditions;                   // must all be >= 0, otherwise an element changes its state
 		std::vector<Check> checks;           // which one
 	};
@@ -225,6 +263,7 @@ struct AnalogBoard::Impl
 	std::vector<Element> elements;
 	std::vector<int> signals; // elements: logic signals and noise
 	std::vector<Node> nodes;
+	std::vector<double> voltages; // of the nodes
 	std::deque<Block> blocks; // can't be copied
 
 	// Another task whose result we need, but not while all of these elements are closed (attenuators and switches)
@@ -258,18 +297,20 @@ struct AnalogBoard::Impl
 	int get_node(const std::string& name)
 	{
 		auto [it, added] = node_index.try_emplace(name, (int)nodes.size());
-		if(added) nodes.push_back({ .name = name });
+		if(added) { nodes.push_back({ .name = name }); voltages.push_back(0); }
 		return it->second;
 	}
 	void parse(const char* text);
 	void add_line(const std::vector<std::string>& words, const std::string& prefix, const std::map<std::string, std::string>& names);
 	void divide();
+	void find_exported();
 
 	std::unique_ptr<Block::Solution> calculate(const Block& b) const;
 	void select(Block& b);
 	int find_violation(const Block& b) const;
-	void settle(Block& b);
-	void run(Block& b, int ticks);
+	template<int COLUMNS> void settle(Block& b);
+	template<int COLUMNS> void run(Block& b, int ticks);
+	static void set_run(Block& b);
 	double get_noise(int ticks);
 	void add_dependencies();
 	bool is_open(int element) const;
@@ -302,9 +343,9 @@ void AnalogBoard::Impl::parse(const char* text)
 		if(words[0] == "V")
 		{
 			supplies.insert(words[1]);
-			Node& n = nodes[get_node(words[1])];
-			n.voltage = parse_value(words[2]);
-			n.is_source = true;
+			const int n = get_node(words[1]);
+			voltages[n] = parse_value(words[2]);
+			nodes[n].is_source = true;
 		}
 	for(const auto& words : all)
 		if(words[0] != "V") add_line(words, "", {});
@@ -466,6 +507,7 @@ void AnalogBoard::Impl::divide()
 			}
 			if(e.type == 'C') b.capacitors.push_back(i);
 			if(e.type == 'O') b.controls.push_back({ (int)b.stateful.size(), e.pin });
+			if(e.type == 'G') b.resistors.push_back({ (int)b.stateful.size(), e.nodes[2] });
 			if(e.has_state()) b.stateful.push_back(i);
 			if(e.type == 'T') inputs.insert(e.nodes[4]);
 		}
@@ -479,12 +521,30 @@ void AnalogBoard::Impl::divide()
 		b.x.back() = 1;
 		for(int c = 0; c < b.capacitors.size(); c++) b.x[c] = elements[b.capacitors[c]].start;
 		b.x_new = b.x;
+		set_run(b);
 		b.states.resize(b.stateful.size());
 		b.timers.resize(b.stateful.size());
 		for(int i = 0; i < b.states.size(); i++) b.states[i] = int(elements[b.stateful[i]].start);
-		b.voltages.resize(b.inner.size());
 		tasks.push_back({ true, (int)blocks.size() });
 		blocks.push_back(std::move(b));
+	}
+}
+
+// Most inner nodes only matter for the equations of their block, so their voltages are never calculated
+void AnalogBoard::Impl::find_exported()
+{
+	std::set<int> used;
+	if(audio >= 0) used.insert(audio);
+	for(const Output& o : outputs) used.insert(o.node);
+	for(const Block& b : blocks) used.insert(b.inputs.begin(), b.inputs.end());
+	for(const Element& e : elements)
+		if(e.type == 'M') used.insert({ e.nodes[0], e.nodes[1] });
+		else if(e.type == 'G' || e.type == 'S') used.insert(e.nodes[2]); // see run and is_open
+
+	for(Block& b : blocks)
+	{
+		std::copy_if(b.inner.begin(), b.inner.end(), std::back_inserter(b.exported), [&](int n) { return used.count(n) != 0; });
+		b.voltages.resize(padded(b.exported.size()));
 	}
 }
 
@@ -582,7 +642,13 @@ std::unique_ptr<Block::Solution> AnalogBoard::Impl::calculate(const Block& b) co
 	if(!solve(a, r, n, columns)) log_print("ERROR: analog: can't solve the block with {}", elements[b.elements[0]].name);
 
 	auto s = std::make_unique<Block::Solution>();
-	s->nodes.assign(r.begin(), r.begin() + num_nodes * columns);
+	Matrix exported;
+	for(int node : b.exported)
+	{
+		const auto row = r.begin() + inner_index(node) * columns;
+		exported.insert(exported.end(), row, row + columns);
+	}
+	s->nodes = pack(exported.data(), b.exported.size(), columns);
 
 	if(num_caps)
 	{
@@ -594,7 +660,7 @@ std::unique_ptr<Block::Solution> AnalogBoard::Impl::calculate(const Block& b) co
 		m = exponential(m, columns);
 		for(int level = 0; level <= LEVELS; level++)
 		{
-			s->step[level].assign(m.begin(), m.begin() + num_caps * columns);
+			s->step[level] = pack(m.data(), num_caps, columns);
 			m = multiply(m, m, columns);
 		}
 	}
@@ -640,6 +706,7 @@ std::unique_ptr<Block::Solution> AnalogBoard::Impl::calculate(const Block& b) co
 				break;
 		}
 	}
+	s->conditions = pack(s->conditions.data(), s->checks.size(), columns);
 	return s;
 }
 
@@ -648,7 +715,7 @@ void AnalogBoard::Impl::select(Block& b)
 	auto& s = b.solutions[b.states];
 	if(!s) s = calculate(b);
 	b.solution = s.get();
-	b.check_values.resize(s->checks.size());
+	b.check_values.resize(padded(s->checks.size()));
 }
 
 // The worst of check_values, or -1
@@ -656,12 +723,12 @@ int AnalogBoard::Impl::find_violation(const Block& b) const
 {
 	int worst = -1;
 	double value = -TOLERANCE;
-	for(int c = 0; c < b.check_values.size(); c++)
+	for(int c = 0; c < b.solution->checks.size(); c++)
 		if(b.check_values[c] < value)
 		{
 			const Element& e = elements[b.stateful[b.solution->checks[c].element]];
 			if(b.timers[b.solution->checks[c].element]) continue; // will happen later
-			if(e.type == 'T' && b.solution->checks[c].other_state == 1 && nodes[e.nodes[4]].voltage < 0.7) continue; // reset
+			if(e.type == 'T' && b.solution->checks[c].other_state == 1 && voltages[e.nodes[4]] < 0.7) continue; // reset
 			worst = c;
 			value = b.check_values[c];
 		}
@@ -669,17 +736,18 @@ int AnalogBoard::Impl::find_violation(const Block& b) const
 }
 
 // Finds states that fit to the voltages of the capacitors and inputs
-void AnalogBoard::Impl::settle(Block& b)
+template<int COLUMNS> void AnalogBoard::Impl::settle(Block& b)
 {
 	for(int i = 0; i < 50; i++)
 	{
-		apply(b.solution->conditions, b.x.data(), b.x.size(), b.check_values.data(), b.check_values.size());
+		if(!apply<COLUMNS>(b.solution->conditions, b.x.data(), b.x.size(), b.check_values.data(), b.solution->checks.size())) return;
 		const int c = find_violation(b);
 		if(c < 0) return;
 		const auto [element, other_state] = b.solution->checks[c];
 		if(const Element& e = elements[b.stateful[element]]; e.type == 'X')
 		{
-			b.timers[element] = e.get_delay(other_state);
+			b.timers[element] = e.get_delay(other_state); // wasn't active, see find_violation
+			b.active_timers++;
 			continue;
 		}
 		b.states[element] = other_state;
@@ -687,57 +755,57 @@ void AnalogBoard::Impl::settle(Block& b)
 	}
 }
 
-void AnalogBoard::Impl::run(Block& b, int ticks)
+template<int COLUMNS> void AnalogBoard::Impl::run(Block& b, int ticks)
 {
-	const int num_caps = b.capacitors.size(), columns = b.x.size();
+	const int num_caps = b.capacitors.size(), columns = COLUMNS ? COLUMNS : b.x.size();
 
 	// Anything new?
 	bool changed = false, new_states = !b.solution;
 	for(int i = 0; i < b.inputs.size(); i++)
 	{
-		const double v = nodes[b.inputs[i]].voltage;
+		const double v = voltages[b.inputs[i]];
 		double& x = b.x[num_caps + i];
 		if(std::abs(x - v) > TOLERANCE) { x = v; changed = true; }
 	}
 	auto set_state = [&](int i, int state) { if(b.states[i] != state) { b.states[i] = state; new_states = true; } };
 	for(auto [i, pin] : b.controls) set_state(i, !((pins >> pin) & 1));
-	for(int i = 0; i < b.stateful.size(); i++)
-		if(const Element& e = elements[b.stateful[i]]; e.type == 'G') set_state(i, VariableResistor::index(nodes[e.nodes[2]].voltage));
+	for(auto [i, node] : b.resistors) set_state(i, VariableResistor::index(voltages[node]));
 
 	if(new_states) select(b);
-	if(changed || new_states) settle(b);
+	if(changed || new_states) settle<COLUMNS>(b);
 	else if(b.sleeping) return;
 
 	double movement = 0;
-	if(num_caps || std::any_of(b.timers.begin(), b.timers.end(), [](int t) { return t != 0; }))
+	if(num_caps || b.active_timers)
 	{
 		int max_level = LEVELS;
 		for(int pos = 0; pos < ticks;)
 		{
 			int limit = ticks - pos;
-			for(int t : b.timers) if(t) limit = std::min(limit, t);
+			if(b.active_timers) for(int t : b.timers) if(t) limit = std::min(limit, t);
 			const int level = std::min(max_level, std::bit_width(uint32_t(limit)) - 1);
-			apply(b.solution->step[level], b.x.data(), columns, b.x_new.data(), num_caps);
-			std::copy(b.x.begin() + num_caps, b.x.end(), b.x_new.begin() + num_caps);
-			apply(b.solution->conditions, b.x_new.data(), columns, b.check_values.data(), b.check_values.size());
-			const bool valid = find_violation(b) < 0;
+			apply<COLUMNS>(b.solution->step[level], b.x.data(), columns, b.x_new.data(), num_caps);
+			for(int i = num_caps; i < columns; i++) b.x_new[i] = b.x[i]; // also replaces the padding
+			const bool valid = !apply<COLUMNS>(b.solution->conditions, b.x_new.data(), columns, b.check_values.data(), b.solution->checks.size())
+				|| find_violation(b) < 0;
 			if(!valid && level > 0) { max_level = level - 1; continue; } // find out when it happens
 
 			for(int c = 0; c < num_caps; c++) movement = std::max(movement, std::abs(b.x_new[c] - b.x[c]));
 			std::swap(b.x, b.x_new);
 			pos += 1 << level;
 			bool reacted = false;
-			for(int i = 0; i < b.timers.size(); i++)
+			if(b.active_timers) for(int i = 0; i < b.timers.size(); i++)
 				if(int& t = b.timers[i]; t && (t -= 1 << level) == 0)
 				{
+					b.active_timers--;
 					// Only if the inputs didn't change back in the meantime
-					for(int c = 0; c < b.check_values.size(); c++)
+					for(int c = 0; c < b.solution->checks.size(); c++)
 						if(b.solution->checks[c].element == i && b.check_values[c] < 0) { b.states[i] = !b.states[i]; reacted = true; }
 				}
 			if(reacted) select(b);
 			if(!valid || reacted)
 			{
-				settle(b);
+				settle<COLUMNS>(b);
 				max_level = LEVELS;
 				movement = 1;
 			}
@@ -745,8 +813,17 @@ void AnalogBoard::Impl::run(Block& b, int ticks)
 	}
 	b.sleeping = movement < 1e-9;
 
-	apply(b.solution->nodes, b.x.data(), columns, b.voltages.data(), b.inner.size());
-	for(int i = 0; i < b.inner.size(); i++) nodes[b.inner[i]].voltage = b.voltages[i];
+	apply<COLUMNS>(b.solution->nodes, b.x.data(), columns, b.voltages.data(), b.exported.size());
+	for(int i = 0; i < b.exported.size(); i++) voltages[b.exported[i]] = b.voltages[i];
+}
+
+void AnalogBoard::Impl::set_run(Block& b)
+{
+	static constexpr int MAX_COLUMNS = 24;
+	static constexpr auto functions = []<int... N>(std::integer_sequence<int, N...>) {
+		return std::array{ +[](Impl& impl, Block& b, int ticks) { impl.run<N>(b, ticks); }... };
+	}(std::make_integer_sequence<int, MAX_COLUMNS + 1>());
+	b.run = functions[b.x.size() <= MAX_COLUMNS ? b.x.size() : 0];
 }
 
 // Shift register with 17 bits, like in the MM5837. Returns the average during this time
@@ -809,8 +886,8 @@ bool AnalogBoard::Impl::is_open(int element) const
 {
 	if(element < 0) return true;
 	const Element& e = elements[element];
-	if(e.type == 'M') return Attenuator::gain(nodes[e.nodes[1]].voltage) > 1e-4;
-	return nodes[e.nodes[2]].voltage > 5; // a switch
+	if(e.type == 'M') return Attenuator::gain(voltages[e.nodes[1]]) > 1e-4;
+	return voltages[e.nodes[2]] > 5; // a switch
 }
 
 // Many generators run all the time, but can't be heard
@@ -834,19 +911,19 @@ void AnalogBoard::Impl::step(int ticks)
 	if(steps++ % 64 == 0) find_needed();
 
 	for(int i : signals)
-		if(const Element& e = elements[i]; e.type == 'I') nodes[e.nodes[0]].voltage = (pins >> e.pin) & 1 ? e.high : e.value;
-		else nodes[e.nodes[0]].voltage = e.value + (e.high - e.value) * get_noise(ticks);
+		if(const Element& e = elements[i]; e.type == 'I') voltages[e.nodes[0]] = (pins >> e.pin) & 1 ? e.high : e.value;
+		else voltages[e.nodes[0]] = e.value + (e.high - e.value) * get_noise(ticks);
 
 	for(const Task& t : tasks)
 		if(!t.needed) continue;
-		else if(t.is_block) run(blocks[t.index], ticks);
+		else if(t.is_block) blocks[t.index].run(*this, blocks[t.index], ticks);
 		else
 		{
 			const auto& p = elements[t.index].nodes;
-			nodes[p[2]].voltage = Attenuator::output(nodes[p[0]].voltage, nodes[p[1]].voltage);
+			voltages[p[2]] = Attenuator::output(voltages[p[0]], voltages[p[1]]);
 		}
 
-	if(audio >= 0) { sum += nodes[audio].voltage * ticks; sum_ticks += ticks; }
+	if(audio >= 0) { sum += voltages[audio] * ticks; sum_ticks += ticks; }
 }
 
 void AnalogBoard::Impl::advance(uint64_t end)
@@ -872,6 +949,7 @@ CUSTOM_LOGIC( AnalogBoard::update )
 		board.impl = std::make_unique<Impl>();
 		board.impl->parse(board.netlist);
 		board.impl->divide();
+		board.impl->find_exported();
 		board.impl->add_dependencies();
 		log_print("Analog: {} elements in {} blocks", board.impl->elements.size(), board.impl->blocks.size());
 		return;
@@ -885,7 +963,7 @@ CUSTOM_LOGIC( AnalogBoard::update )
 
 	for(auto& o : impl.outputs)
 	{
-		const double v = impl.nodes[o.node].voltage;
+		const double v = impl.voltages[o.node];
 		if(v > o.high) o.value = true;
 		if(v < o.low) o.value = false;
 		if(o.chip && o.chip->output != int(o.value) && !o.chip->pending_event)
