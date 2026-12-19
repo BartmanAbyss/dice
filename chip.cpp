@@ -279,12 +279,11 @@ int Chip::get_next_output(uint64_t time)
     {
         Event& e = c->output_events[c->current_output_event];
 
-        if(e.type == 1 && e.time + c->cycle_duration > time)
-        {
-            c = e.sub_cycle;
-            c->current_output_event = c->output_events.begin();
-        }
-        else c->current_output_event++;
+        // Can't activate in the middle of a sub-cycle, the rest of its events would be lost.
+        // Returning the current output means that this is no valid start of a cycle.
+        if(e.type == 1 && e.time + e.sub_cycle->cycle_duration > time) return output;
+
+        c->current_output_event++;
     }
 
     if(c->current_output_event == c->output_events.end()) return output ^ 1;
