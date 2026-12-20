@@ -24,12 +24,13 @@ struct VideoDesc
     };
     double brightness;
     double contrast;
+    double min_pulse; // in seconds, shorter ones can't be seen. 0: default of the VIDEO chip
     VideoOrientation orientation;
     VideoScanMode scan_mode;
     VideoMonitorType monitor_type;
     std::vector<VideoOverlay> overlays;
 
-    VideoDesc() : brightness(0.0), contrast(1.0), orientation(ROTATE_0), scan_mode(PROGRESSIVE), monitor_type(MONOCHROME)
+    VideoDesc() : brightness(0.0), contrast(1.0), min_pulse(0.0), orientation(ROTATE_0), scan_mode(PROGRESSIVE), monitor_type(MONOCHROME)
     {
         for(int i = 0; i < 9; i++) r[i] = 0.0;
     }
@@ -46,6 +47,11 @@ struct VideoDesc
     VideoDesc& set_contrast(double c) 
     { 
         contrast = c;
+        return *this;
+    }
+    VideoDesc& set_min_pulse(double seconds)
+    {
+        min_pulse = seconds;
         return *this;
     }
     VideoDesc& set_orientation(VideoOrientation o) 
@@ -81,6 +87,7 @@ struct VideoDesc
 #define VIDEO_RESISTANCE( p, r ) .set_r(p, r)
 #define VIDEO_BRIGHTNESS( b ) .set_brightness(b)
 #define VIDEO_CONTRAST( c ) .set_contrast(c)
+#define VIDEO_MIN_PULSE_NS( ns ) .set_min_pulse((ns) * 1e-9)
 #define VIDEO_ORIENTATION( o ) .set_orientation(o)
 #define VIDEO_SCAN_MODE( s ) .set_scan_mode(s)
 #define VIDEO_MONITOR_TYPE( m ) .set_monitor_type(m)

@@ -21,6 +21,26 @@ static CHIP_DESC(PULSE_FILTER) = {
 	CHIP_DESC_END
 };
 
+// Not on the boards: IC52 on B77, which counts the dots of the player's car, is a ripple counter. After the last dot, its
+// lower bits are 0 up to 54 ns before the higher ones close the window (IC62), so dots of the car were visible again, as a
+// dark line below it. Real machines don't show it. A filter doesn't help, some real dots are shorter (73 ns). So delay the
+// picture a bit more than that and cut it off when the window closes. The delay also removes gaps of up to
+// 64 ns in the car. Only for the video mixer, not for accidents.
+// Inputs: 1-4 (/PLAYER, body, tires, blue), 9 (window closed), outputs: 5-8
+template<int N> static CHIP_LOGIC(PLAYER_DELAY) { pin[i1 + N - 1] = pin[N]; }
+template<int N> static CHIP_LOGIC(PLAYER_WINDOW) { pin[4 + N] = pin[i1 + N - 1] | pin[9]; }
+static CHIP_DESC(PLAYER_WINDOW) = {
+	CHIP_START(PLAYER_DELAY<1>) INPUT_PINS(1) OUTPUT_PIN(i1) OUTPUT_DELAY_NS(68.0, 68.0),
+	CHIP_START(PLAYER_DELAY<2>) INPUT_PINS(2) OUTPUT_PIN(i2) OUTPUT_DELAY_NS(68.0, 68.0),
+	CHIP_START(PLAYER_DELAY<3>) INPUT_PINS(3) OUTPUT_PIN(i3) OUTPUT_DELAY_NS(68.0, 68.0),
+	CHIP_START(PLAYER_DELAY<4>) INPUT_PINS(4) OUTPUT_PIN(i4) OUTPUT_DELAY_NS(68.0, 68.0),
+	CHIP_START(PLAYER_WINDOW<1>) INPUT_PINS(i1, 9) OUTPUT_PIN(5) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PLAYER_WINDOW<2>) INPUT_PINS(i2, 9) OUTPUT_PIN(6) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PLAYER_WINDOW<3>) INPUT_PINS(i3, 9) OUTPUT_PIN(7) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_START(PLAYER_WINDOW<4>) INPUT_PINS(i4, 9) OUTPUT_PIN(8) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_DESC_END
+};
+
 // Not on the boards: bus shared by two chips, e.g. PROMs (B78 IC12, IC17). Disabled outputs are high.
 // Inputs: 1-8 and 9-16, outputs: 17-24
 template<int BIT> static CHIP_LOGIC(PROM_BUS) { pin[17 + BIT] = pin[1 + BIT] & pin[9 + BIT]; }
@@ -119,7 +139,10 @@ static Mono74123Desc b77_ic121_desc(K_OHM(47), U_FARAD(100), K_OHM(47), U_FARAD(
 static Mono74123Desc b77_ic49_desc(K_OHM(47), U_FARAD(100), K_OHM(47), U_FARAD(22)); // R13, C24, R12, C21
 
 static CapacitorDesc b77_power_desc(N_FARAD(10)); // not on the board: the supply voltage rises after power on, about 1 us
-static CapacitorDesc b77_470p_desc(P_FARAD(470)); // swallows glitches: C3, C17, C23, C26, C28, C29, C39, C41, C42, C43, C66
+static CapacitorDesc b77_470p_desc(P_FARAD(470)); // swallows glitches: C3, C17, C23, C26, C29, C39, C41, C42, C66
+// C28 and C43 are 470 pF, too, but with that CAPACITOR takes 54 ns instead of about 26 ns. Cars in area 3 and the third car
+// were switched off so late that the beginning of their picture was visible again below them, as a dark line
+static CapacitorDesc b77_car_enable_desc(P_FARAD(225));
 static CapacitorDesc b77_c40_desc(P_FARAD(680));
 static CapacitorDesc b77_c16_desc(P_FARAD(330));
 static CapacitorDesc b77_c10_desc(U_FARAD(0.1), 560 + 100); // RA1 + RA2
@@ -166,9 +189,14 @@ static AUDIO_DESC( monacogp )
 	AUDIO_SPEAKER_CONFIG(MONO)
 AUDIO_DESC_END
 
+// A monitor can't show pulses that are much shorter than a dot (140 ns). There are many of them, e.g. when a PROM needs longer
+// for its next address than the multiplexer behind it (30 ns), or because the mixer switches a car off faster than it switches
+// the road on (50 ns). They made dark lines in the scenery and at the end of the cars. The shortest real ones are the 7 MHz dots
+// of extended play with 62 ns, so the limit must stay below that.
 static VIDEO_DESC( monacogp )
 	VIDEO_ORIENTATION(ROTATE_90)
     VIDEO_MONITOR_TYPE(RGB)
+	VIDEO_MIN_PULSE_NS(60)
 VIDEO_DESC_END
 
 static INPUT_DESC( monacogp )
@@ -1776,11 +1804,11 @@ static CIRCUIT_LAYOUT(board77)
 	CONNECTION(ic79,8, ic78,1)
 	CONNECTION(ic78,6, ic78,13)
 
-	CHIP("C28", CAPACITOR, &b77_470p_desc)
+	CHIP("C28", CAPACITOR, &b77_car_enable_desc)
 	CHIP("C29", CAPACITOR, &b77_470p_desc)
 	CHIP("C41", CAPACITOR, &b77_470p_desc)
 	CHIP("C42", CAPACITOR, &b77_470p_desc)
-	CHIP("C43", CAPACITOR, &b77_470p_desc)
+	CHIP("C43", CAPACITOR, &b77_car_enable_desc)
 	CHIP("C66", CAPACITOR, &b77_470p_desc)
 	CHIP("IC97_110", PROM_BUS)
 	CHIP("IC97_124", PROM_BUS)
@@ -3914,6 +3942,13 @@ static CIRCUIT_LAYOUT(board78)
 	// Page 36: C - Video Mixer
 	//////////////////////////////////////////////////////////////////////////
 
+	CHIP("PLAYER_WINDOW", PLAYER_WINDOW)
+	CONNECTION(_PLAYERn, "PLAYER_WINDOW",1)
+	CONNECTION(_PLAYER_BODYn, "PLAYER_WINDOW",2)
+	CONNECTION(_PLAYER_TIARn, "PLAYER_WINDOW",3)
+	CONNECTION(_PLAYER_BLn, "PLAYER_WINDOW",4)
+	CONNECTION(B77 ic62,8, "PLAYER_WINDOW",9)
+
 	// IC86 '368
 	CONNECTION(_AREA1, ic86,2)
 	CONNECTION(_AREA2, ic86,4)
@@ -3964,7 +3999,7 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic19,6, ic26,5)
 	CONNECTION(_SIG_BLn, ic26,1)
 	CONNECTION(_DUMMY_BLn, ic26,2)
-	CONNECTION(_PLAYER_BLn, ic26,4)
+	CONNECTION("PLAYER_WINDOW",8, ic26,4) // /PLAYER BL
 
 	// IC20 '157
 	CONNECTION(_EXTEND, ic20,1)
@@ -4037,7 +4072,7 @@ static CIRCUIT_LAYOUT(board78)
 
 	// IC27
 	CONNECTION(ic20,7, ic27,6)
-	CONNECTION(_PLAYER_TIARn, ic27,5)
+	CONNECTION("PLAYER_WINDOW",7, ic27,5) // /PLAYER TIAR
 	CONNECTION(_OTHER_TIARn, ic27,11)
 	CONNECTION(_HOUSE_Wn, ic27,12)
 	CONNECTION(_RESCUE_Wn, ic27,2)
@@ -4096,13 +4131,13 @@ static CIRCUIT_LAYOUT(board78)
 	CONNECTION(ic40,8, ic45,1)
 
 	// IC66
-	CONNECTION(_PLAYERn, ic66,2)
+	CONNECTION("PLAYER_WINDOW",5, ic66,2) // /PLAYER
 	CONNECTION(_DUMMY_AREAn, ic66,1)
 	CONNECTION(_EXPLO_AREAn, ic66,13)
 
 	// IC33
 	CONNECTION(ic45,11, ic33,11)
-	CONNECTION(_PLAYER_BODYn, ic33,6)
+	CONNECTION("PLAYER_WINDOW",6, ic33,6) // /PLAYER BODY
 	CONNECTION(_EX_GAMEOVERn, ic33,12)
 	CONNECTION(_DUMMY_Rn, ic33,2)
 	CONNECTION(_RESCUE_Rn, ic33,1)
@@ -5133,6 +5168,7 @@ static CIRCUIT_LAYOUT(board78)
 	PIPELINE_STAGE(ic45, 2)
 	PIPELINE_STAGE(ic66, 2)
 	PIPELINE_STAGE(ic79, 2)
+	PIPELINE_STAGE("PLAYER_WINDOW", 2)
 	PIPELINE_STAGE(ic86, 2)
 	PIPELINE_STAGE_PIN(ic9, 6, 2)
 	PIPELINE_STAGE_PIN(ic9, 8, 2)

@@ -384,7 +384,16 @@ void CircuitBuilder::createSpecialChips(const CircuitDesc* desc)
     int video_queue_size = 8;
     for(const OptimizationHintDesc& hint : desc->get_hints())
         if(hint.chip == std::string("VIDEO")) video_queue_size = hint.queue_size;
+    const size_t first_video_chip = chips.size();
     createChip(chip_VIDEO, "VIDEO", &circuit->video, video_queue_size, 64);
+    if(desc->video && desc->video->min_pulse > 0.0)
+    {
+        // All buffers get the same delay, so that the colors stay aligned with HBLANK. Not VBLANK, it has a much longer one
+        size_t i = first_video_chip;
+        for(const ChipDesc* d = chip_VIDEO; !d->endOfDesc(); d++, i++)
+            if(d->output_pin && d->output_pin != Video::VBLANK_PIN + 10)
+                chips[i]->delay[0] = chips[i]->delay[1] = uint64_t(desc->video->min_pulse / Circuit::timescale);
+    }
     createChip(chip_AUDIO, "AUDIO", &circuit->audio, 8, 64);
 }
 
