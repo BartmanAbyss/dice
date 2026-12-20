@@ -435,7 +435,16 @@ int main(int argc, char** argv)
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 	float main_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
 	SDL_WindowFlags window_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-	SDL_Window* window = SDL_CreateWindow("DICE", (int)(1280 * main_scale), (int)(800 * main_scale), window_flags);
+	int initial_width = (int)(1280 * main_scale), initial_height = (int)(800 * main_scale);
+#ifdef __APPLE__
+	// macOS would make it smaller if it doesn't fit, with the same problem as below
+	SDL_Rect usable;
+	if(!headless.enabled() && SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable)) {
+		initial_width = std::min(initial_width, usable.w);
+		initial_height = std::min(initial_height, usable.h - 40); // title bar
+	}
+#endif
+	SDL_Window* window = SDL_CreateWindow("DICE", initial_width, initial_height, window_flags);
 	if(window == nullptr) {
 		printf("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
 		return 1;
@@ -465,6 +474,12 @@ std::sort(game_list, game_list + game_list_size);
 
 auto main_window = new MainWindow(window);
 if(!headless.enabled()) {
+#ifdef __APPLE__
+	// The size must not change while the window is hidden: OpenGL then keeps the old one (at least the software renderer,
+	// see https://github.com/slint-ui/slint/pull/15683), and the picture is garbled
+	SDL_ShowWindow(window);
+	SDL_SyncWindow(window);
+#endif
 	main_window->restore_window();
 	SDL_ShowWindow(window);
 }
@@ -1162,7 +1177,7 @@ if(headless.enabled()) {
 
 		// Rendering
 		ImGui::Render();
-		glViewport(0, 0, (int)io.DisplaySize.x, (int)io.DisplaySize.y);
+		glViewport(0, 0, (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x), (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y)); // pixels, not points as on a Mac
 		glClearColor(0.f, 0.f, 0.f, 1.f);
 		glClear(GL_COLOR_BUFFER_BIT);
 

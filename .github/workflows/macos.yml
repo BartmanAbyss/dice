@@ -75,19 +75,28 @@ jobs:
           done
           exit $failed
 
-      - name: Picture of the menu
+      # The screen has only 1024x768, so the default size doesn't fit
+      - name: Pictures of the window
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           SDL_AUDIO_DRIVER: dummy
         run: |
-          # The screen has only 1024x768
-          mkdir -p "$HOME/Library/Application Support/dice"
-          printf 'window.x = 30\nwindow.y = 70\nwindow.width = 960\nwindow.height = 600\n' > "$HOME/Library/Application Support/dice/settings.cfg"
-          build/macos/dice & pid=$!
-          sleep 8
-          screencapture -x out/menu.png
-          kill -0 $pid && kill $pid
+          picture() {
+            name=$1; shift
+            build/macos/dice "$@" & pid=$!
+            sleep 8
+            screencapture -x out/$name.png
+            kill $pid
+            wait $pid || true
+          }
+          config="$HOME/Library/Application Support/dice"
+          mkdir -p "$config"
+          rm -f "$config/settings.cfg"
+          picture menu_default_size
+          printf 'window.x = 30\nwindow.y = 70\nwindow.width = 800\nwindow.height = 500\n' > "$config/settings.cfg"
+          picture menu_saved_size
+          picture pong pong -window
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
