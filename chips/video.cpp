@@ -1,15 +1,12 @@
 #include "video.h"
 #include "led_display.h"
 #include "../circuit.h"
-#include <phoenix.hpp>
 
 #include "GL/glew.h"
 
 #include <algorithm>
+#include <cassert>
 #include <xmmintrin.h>
-
-using phoenix::VerticalLayout;
-using phoenix::Viewport;
 
 /*
 	Inputs:

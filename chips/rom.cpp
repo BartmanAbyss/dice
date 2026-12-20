@@ -1,35 +1,31 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <nall/platform.hpp>
-#include <nall/unzip.hpp>
-#include <phoenix.hpp>
 
 #include "rom.h"
+#include "../unzip.h"
 #include "../circuit_desc.h"
-
-using namespace nall;
 
 // in main.cpp
 extern const std::filesystem::path& application_path();
 
 static const RomDesc* cached_rom = nullptr;
-static nall::vector<uint8_t> rom_data; // empty if it wasn't found
+static std::vector<uint8_t> rom_data; // empty if it wasn't found
 
-static bool open_zip(unzip& zip, const std::string& name)
+static bool open_zip(ZipFile& zip, const std::string& name)
 {
     for(const char* folder : { "roms", "../../roms" })
-        if(zip.open((application_path() / folder / (name + ".zip")).string().c_str())) return true;
+        if(zip.open(application_path() / folder / (name + ".zip"))) return true;
     return false;
 }
 
 // The correct CRC is more important than the name
-static unzip::File* find_rom(unzip& zip, const RomDesc& rom)
+static const ZipFile::File* find_rom(ZipFile& zip, const RomDesc& rom)
 {
-    for(unzip::File& f : zip.file)
+    for(const ZipFile::File& f : zip.files)
         if(f.crc32 == rom.crc || f.crc32 == rom.alt_crc) return &f;
-    for(unzip::File& f : zip.file)
-        if(f.name == rom.rom_name.c_str()) return &f;
+    for(const ZipFile::File& f : zip.files)
+        if(f.name == rom.rom_name) return &f;
     return nullptr;
 }
 
@@ -38,11 +34,11 @@ uint8_t RomDesc::get_data(const RomDesc* rom, unsigned offset)
     if(cached_rom != rom)
     {
         cached_rom = rom;
-        rom_data.reset();
+        rom_data.clear();
 
-        unzip zip;
+        ZipFile zip;
         if(open_zip(zip, rom->file_name))
-            if(unzip::File* f = find_rom(zip, *rom))
+            if(const ZipFile::File* f = find_rom(zip, *rom))
                 rom_data = zip.extract(*f);
     }
 
@@ -64,7 +60,7 @@ std::vector<std::string> RomDesc::check(const CircuitDesc* desc)
     };
 
     std::string open_name;
-    unzip zip;
+    ZipFile zip;
     bool opened = false;
 
     auto check_chips = [&](const CircuitDesc* d)
@@ -82,7 +78,7 @@ std::vector<std::string> RomDesc::check(const CircuitDesc* desc)
 
             if(!opened)
                 add(std::format("{}.zip not found", rom->file_name));
-            else if(const unzip::File* f = find_rom(zip, *rom); !f)
+            else if(const ZipFile::File* f = find_rom(zip, *rom); !f)
                 add(std::format("{}.zip: {} with CRC {:08x} not found", rom->file_name, rom->rom_name, rom->crc));
             else if(f->crc32 != rom->crc && f->crc32 != rom->alt_crc)
                 add(std::format("{}.zip: {} has CRC {:08x} instead of {:08x}", rom->file_name, rom->rom_name, f->crc32, rom->crc));

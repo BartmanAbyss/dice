@@ -1,5 +1,3 @@
-#include <nall/platform.hpp> // must come before windows.h
-
 #include "headless.h"
 #include "log.h"
 

@@ -9,6 +9,7 @@
     <ClInclude Include="circuit_desc.h" />
     <ClInclude Include="cirque.h" />
     <ClInclude Include="game_config.h" />
+    <ClInclude Include="config.h" />
     <ClInclude Include="headless.h" />
     <ClInclude Include="games\monacogp_sound.h" />
     <ClInclude Include="pipeline.h" />
@@ -18,6 +19,7 @@
     <ClInclude Include="input_desc.h" />
     <ClInclude Include="realtime.h" />
     <ClInclude Include="settings.h" />
+    <ClInclude Include="unzip.h" />
     <ClInclude Include="video_desc.h" />
     <ClInclude Include="chips\2533.h">
       <Filter>chips</Filter>
@@ -85,12 +87,6 @@
     <ClInclude Include="chips\video_cgl.h">
       <Filter>chips</Filter>
     </ClInclude>
-    <ClInclude Include="chips\video_sdl.h">
-      <Filter>chips</Filter>
-    </ClInclude>
-    <ClInclude Include="chips\video_wgl.h">
-      <Filter>chips</Filter>
-    </ClInclude>
     <ClInclude Include="chips\wav_log.h">
       <Filter>chips</Filter>
     </ClInclude>
@@ -112,11 +108,8 @@
     <ClInclude Include="ui\menu.h">
       <Filter>ui</Filter>
     </ClInclude>
-    <ClInclude Include="phoenix\phoenix.hpp">
-      <Filter>phoenix</Filter>
-    </ClInclude>
-    <ClInclude Include="manymouse\manymouse.h">
-      <Filter>manymouse</Filter>
+    <ClInclude Include="extern\manymouse\manymouse.h">
+      <Filter>extern\manymouse</Filter>
     </ClInclude>
     <ClInclude Include="extern\SDL\include\SDL3\SDL.h">
       <Filter>extern\SDL</Filter>
@@ -424,12 +417,14 @@
     <ClCompile Include="chip.cpp" />
     <ClCompile Include="circuit.cpp" />
     <ClCompile Include="game_config.cpp" />
+    <ClCompile Include="config.cpp" />
     <ClCompile Include="headless.cpp" />
     <ClCompile Include="pipeline.cpp" />
     <ClCompile Include="processors.cpp" />
     <ClCompile Include="schematic.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="settings.cpp" />
+    <ClCompile Include="unzip.cpp" />
     <ClCompile Include="ui\menu.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -757,14 +752,11 @@
     <ClCompile Include="games\wipeout.cpp">
       <Filter>games</Filter>
     </ClCompile>
-    <ClCompile Include="phoenix\phoenix.cpp">
-      <Filter>phoenix</Filter>
+    <ClCompile Include="extern\manymouse\manymouse.c">
+      <Filter>extern\manymouse</Filter>
     </ClCompile>
-    <ClCompile Include="manymouse\manymouse.c">
-      <Filter>manymouse</Filter>
-    </ClCompile>
-    <ClCompile Include="manymouse\windows_wminput.c">
-      <Filter>manymouse</Filter>
+    <ClCompile Include="extern\manymouse\windows_wminput.c">
+      <Filter>extern\manymouse</Filter>
     </ClCompile>
     <ClCompile Include="games\monacogp.cpp">
       <Filter>games</Filter>
@@ -837,10 +829,7 @@
     <Filter Include="ui">
       <UniqueIdentifier>{d677aaab-338b-4b5e-ad41-dd8a635acebb}</UniqueIdentifier>
     </Filter>
-    <Filter Include="phoenix">
-      <UniqueIdentifier>{a8232ea9-5811-493d-8685-99487f36e2fb}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="manymouse">
+    <Filter Include="extern\manymouse">
       <UniqueIdentifier>{24155d7f-121d-44b9-bf26-3e002536889b}</UniqueIdentifier>
     </Filter>
     <Filter Include="extern">

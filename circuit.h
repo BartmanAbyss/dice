@@ -15,6 +15,8 @@
 #include "chips/input.h"
 #include "pipeline.h"
 
+#include <xmmintrin.h>
+
 #define MIN_QUEUE_SIZE 256 // Initial size of the event queue
 
 struct CircuitDesc;

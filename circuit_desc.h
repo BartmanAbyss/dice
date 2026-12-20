@@ -1,6 +1,7 @@
 #ifndef CIRCUITDESC_H
 #define CIRCUITDESC_H
 
+#include <algorithm>
 #include <span>
 #include <type_traits>
 #include "chip_desc.h"
@@ -212,7 +213,7 @@ template<typename... T> constexpr int lazy_enable_pins(T... pins) { return ((1 <
 
 #define EXTERN_CIRCUIT_LAYOUT( name ) extern const CircuitDesc* circuit_##name();
 
-#define CHIP( name, desc, ... )     CircuitEntry(name, chip_##desc, __VA_ARGS__),
+#define CHIP( name, desc, ... )     CircuitEntry(name, chip_##desc, ##__VA_ARGS__),
 #define CONNECTION( ... )     CircuitEntry(__VA_ARGS__),
 #define SUB_CIRCUIT( name, desc ) CircuitEntry(name, &circuit_##desc),
 #define TRACE( ... )     CircuitEntry(__VA_ARGS__),

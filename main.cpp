@@ -1,7 +1,4 @@
-#include <nall/platform.hpp>
 #include "manymouse/manymouse.h"
-
-using namespace nall;
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_stdlib.h"
@@ -23,6 +20,7 @@ using namespace nall;
 
 #include <set>
 #include <functional>
+#include <utility>
 
 #include "log.h"
 #include "headless.h"
@@ -105,7 +103,6 @@ std::vector<std::string> log_lines;  // Your global log
 std::mutex log_mutex;
 
 #ifdef WIN32
-#pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "opengl32.lib")
 #pragma comment(lib, "SDL3.lib")
 #endif
@@ -138,9 +135,7 @@ struct MainWindow {
 
 	MainWindow(SDL_Window* window) : window(window) {
 		// Load config file
-		auto config_path = configpath() / "dice";
-		std::filesystem::create_directories(config_path);
-		settings.filename = (config_path / "settings.cfg").string();
+		settings.filename = config_directory() / "settings.cfg";
 		if(Settings::use_files) settings.load();
 
 		// Initialize SDL, input, etc.
@@ -475,7 +470,7 @@ if(!headless.enabled()) {
 }
 
 // Init main_window path/window for ROM loader
-app_path = realpath(argv[0]).parent_path();
+app_path = (const char8_t*)SDL_GetBasePath();
 
 // Seed random number generator
 srand(time(NULL));
@@ -625,7 +620,7 @@ if(headless.enabled()) {
 	ImGui_ImplOpenGL3_Init(glsl_version);
 
 	// Beside the other settings
-	const std::string ini_filename = (std::filesystem::path(main_window->settings.filename).parent_path() / "imgui.ini").string();
+	const std::string ini_filename = to_utf8(main_window->settings.filename.parent_path() / "imgui.ini");
 	io.IniFilename = ini_filename.c_str();
 
 	bool was_active = false;       // the game was running in the last frame

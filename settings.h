@@ -3,9 +3,9 @@
 
 #include <string>
 
-#include <phoenix.hpp>
+#include "config.h"
 
-enum SDL_Scancode;
+#include <SDL3/SDL_scancode.h>
 
 struct KeyAssignment
 {
@@ -26,9 +26,9 @@ struct KeyAssignment
     static const KeyAssignment None;
 };
 
-struct Settings : nall::configuration
+struct Settings : Configuration
 {
-    std::string filename;
+    std::filesystem::path filename;
     static inline bool use_files = true; // false: only use the defaults, for reproducible headless runs
     static inline bool keep_scores = true;
     static inline std::string scores_file; // instead of the one beside the settings, for tests
@@ -64,7 +64,7 @@ struct Settings : nall::configuration
         bool maximized;
     } window;
 
-    nall::string last_game; // selected in the list of games
+    std::string last_game; // selected in the list of games
 
     struct Input
     {
@@ -153,13 +153,13 @@ struct Settings : nall::configuration
 
     bool load()
     {
-        configuration::load(filename);
+        Configuration::load(filename);
         return save();  // Create file if it doesn't exist
     }
 
     bool save()
     {
-        return configuration::save(filename);
+        return Configuration::save(filename);
     }
 
     template<size_t N> const Input::Joystick& joystick() const { return input.joystick[N]; }

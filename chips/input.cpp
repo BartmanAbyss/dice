@@ -2,11 +2,9 @@
 #include "../circuit.h"
 #include "../settings.h"
 
-#include "../manymouse/manymouse.h"
+#include "manymouse/manymouse.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
-
-using namespace phoenix;
 
 static const double INPUT_POLL_RATE = 10.0e-3; // 10 ms poll rate
 
@@ -885,7 +883,6 @@ void Input::poll_input()
 {
     SDL_UpdateJoysticks();
 
-    // Not phoenix' Application::processEvents: it passes key presses to IsDialogMessage, which swallows the arrow keys
     SDL_PumpEvents();
 
     ManyMouseEvent mouse_event;

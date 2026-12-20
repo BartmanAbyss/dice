@@ -69,8 +69,6 @@ public:
     void activate();
     void deactivate();
     static CUSTOM_LOGIC( video );
-
-    static Video* createDefault(phoenix::VerticalLayout& layout, phoenix::Viewport*& viewport);
 };
 
 extern CHIP_DESC( VIDEO );

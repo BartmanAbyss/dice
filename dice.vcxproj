@@ -109,10 +109,10 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
-      <PreprocessorDefinitions>GLEW_STATIC;PHOENIX_WINDOWS;_CRT_SECURE_NO_WARNINGS;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>GLEW_STATIC;NOMINMAX;_CRT_SECURE_NO_WARNINGS;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)extern;$(ProjectDir)extern/SDL/include;$(ProjectDir)extern/glew/include;$(ProjectDir)phoenix;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)extern;$(ProjectDir)extern/SDL/include;$(ProjectDir)extern/glew/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -126,10 +126,10 @@
       <WarningLevel>Level3</WarningLevel>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <PreprocessorDefinitions>GLEW_STATIC;PHOENIX_WINDOWS;_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>GLEW_STATIC;NOMINMAX;_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)extern;$(ProjectDir)extern/SDL/include;$(ProjectDir)extern/glew/include;$(ProjectDir)phoenix;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)extern;$(ProjectDir)extern/SDL/include;$(ProjectDir)extern/glew/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -164,8 +164,6 @@
     <ClInclude Include="chips\vcd_log.h" />
     <ClInclude Include="chips\video.h" />
     <ClInclude Include="chips\video_cgl.h" />
-    <ClInclude Include="chips\video_sdl.h" />
-    <ClInclude Include="chips\video_wgl.h" />
     <ClInclude Include="chips\wav_log.h" />
     <ClInclude Include="chip_desc.h" />
     <ClInclude Include="chip_list.h" />
@@ -276,6 +274,7 @@
     <ClInclude Include="games\crossfire.h" />
     <ClInclude Include="games\highway.h" />
     <ClInclude Include="games\wipeout.h" />
+    <ClInclude Include="config.h" />
     <ClInclude Include="game_config.h" />
     <ClInclude Include="headless.h" />
     <ClInclude Include="schematic.h" />
@@ -284,10 +283,10 @@
     <ClInclude Include="log.h" />
     <ClInclude Include="pipeline.h" />
     <ClInclude Include="processors.h" />
-    <ClInclude Include="manymouse\manymouse.h" />
-    <ClInclude Include="phoenix\phoenix.hpp" />
+    <ClInclude Include="extern\manymouse\manymouse.h" />
     <ClInclude Include="realtime.h" />
     <ClInclude Include="settings.h" />
+    <ClInclude Include="unzip.h" />
     <ClInclude Include="ui\logo.h" />
     <ClInclude Include="ui\menu.h" />
     <ClInclude Include="video_desc.h" />
@@ -423,16 +422,17 @@
     <ClCompile Include="games\stuntcycle.cpp" />
     <ClCompile Include="games\tvbasketball.cpp" />
     <ClCompile Include="games\wipeout.cpp" />
+    <ClCompile Include="config.cpp" />
     <ClCompile Include="game_config.cpp" />
     <ClCompile Include="headless.cpp" />
     <ClCompile Include="pipeline.cpp" />
     <ClCompile Include="processors.cpp" />
     <ClCompile Include="schematic.cpp" />
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="manymouse\manymouse.c" />
-    <ClCompile Include="manymouse\windows_wminput.c" />
-    <ClCompile Include="phoenix\phoenix.cpp" />
+    <ClCompile Include="extern\manymouse\manymouse.c" />
+    <ClCompile Include="extern\manymouse\windows_wminput.c" />
     <ClCompile Include="settings.cpp" />
+    <ClCompile Include="unzip.cpp" />
     <ClCompile Include="ui\menu.cpp" />
   </ItemGroup>
   <ItemGroup>

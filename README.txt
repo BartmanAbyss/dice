@@ -1,4 +1,4 @@
-This fork compiles for Windows 64bit with Visual Studio 2026.
+This fork compiles for Windows 64bit with Visual Studio 2026, and for Linux with g++ 13 or newer (see Makefile).
 Forked from https://sourceforge.net/p/dice/code/ci/49de168bd0d8ad5a108e2bc635a1dc19b9414e89/
 
 It's purpose is to add support for Sega's Monaco GP (monacogp)

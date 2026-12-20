@@ -1,8 +1,6 @@
 #include "processors.h"
 
-// Separate from pipeline.cpp, because windows.h doesn't get along with the headers of phoenix
 #ifdef _WIN32
-#define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif

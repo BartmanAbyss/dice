@@ -8,7 +8,7 @@ A fork of DICE (Discrete Integrated Circuit Emulator), which simulates CPU-less 
 
 ## Build and run
 
-Windows x64 only, C++20, Visual Studio 2026 (toolset v145). Build `dice.sln` in Visual Studio, or from PowerShell:
+C++20. Windows (x64, Visual Studio 2026, toolset v145) is the main platform, Linux also works (see below). Build `dice.sln` in Visual Studio, or from PowerShell:
 
 ```powershell
 $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'MSBuild\**\Bin\MSBuild.exe'
@@ -19,12 +19,26 @@ $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere
 .\build\dice.x64_Debug\dice.exe monacogp -window -debug
 ```
 
-- Output goes to `build\dice.x64_{Debug,Release}\`. The many warnings from `phoenix/nall` are expected.
+- Output goes to `build\dice.x64_{Debug,Release}\`.
 - The first argument is a game's `command_line` name from `game_list.h`. `-debug` enables the debugger, which **starts paused** (press Run or Step). The pause menu can also restart the game with or without it. F9 hides and shows its windows. Without a game name, the list of games opens. With one, it starts in fullscreen unless there is `-window`.
-- The Win32/x86 configurations are not set up, and the `Makefile` is the stale upstream one (C++11, SDL 1, no monacogp). Don't use either.
+- The Win32/x86 configurations are not set up, don't use them.
 - There are no tests or linter. Verify a change by building, running a game headless (see below), and checking the log for `WARNING:`/`ERROR:` lines. `log_print` (`log.h`, `std::format` syntax) writes to the debugger's Console window and to `OutputDebugString`, not stdout.
 - ROMs are zips in `roms/`, looked up next to the exe and then in `../../roms/`. ROMs match by CRC first, then by name. A missing ROM reads as `0xff`. `RomDesc::check` finds them before a game starts, the menu shows them and the log has an `ERROR:`.
-- New source files must be added to `dice.vcxproj` and `dice.vcxproj.filters` by hand.
+- New source files must be added to `dice.vcxproj` and `dice.vcxproj.filters` by hand. The `Makefile` finds them on its own.
+
+### Linux
+
+The `Makefile` is for Linux, with g++ 13 or newer and SDL 3 from the system. The user has an Ubuntu 26.04 in WSL2 with everything installed. Keep the object files out of `/mnt/c`, it is slow:
+
+```bash
+wsl -d Ubuntu-26.04 -e bash -c 'cd /mnt/c/code/dice && make -j24 BUILD=$HOME/dice'
+```
+
+- `$HOME/dice` has a link to `roms`. The settings are in `~/.config/dice`.
+- Check there after larger changes: MSVC accepts missing includes and other things that g++ doesn't.
+- All games have the same sound as on Windows and the same picture (at most 1 of 255 different). Only in `monacogp`, edges of colors are sometimes one pixel beside those on Windows, with any driver of Mesa. The simulated signals are the same. Probably `finish_rgb_frame`: its texture is stretched with `GL_NEAREST`, and drivers round differently when a pixel is exactly between two lines.
+- Mesa uses software rendering (llvmpipe) in WSL unless it is told to use the GPU: `GALLIUM_DRIVER=d3d12`, for the NVIDIA card also `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`. Measure only with it. The golden game then takes 4.8 ms per frame, on Windows 5.0 (9950X, 4 threads), and 5.9 with llvmpipe. Binding the process to 8 cores with `taskset` is slower.
+- macOS is not tested. Keep the files for it: `ui/Info.plist`, `ui/icon.icns` (`make osx`), `chips/video_cgl.h` and those in `extern/manymouse`.
 
 ### Headless runs (`headless.cpp`)
 
@@ -125,7 +139,7 @@ To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chi
 
 ### App and debugger (`main.cpp`)
 
-- `main.cpp` holds the SDL3/OpenGL setup, main loop and the ImGui windows: Debugger (traces), Schematic (its contents are in `schematic.cpp`) and Console. The old phoenix UI is only in the git history (`main_old.cpp` and `ui/*_window.h` in 4e87213). phoenix/nall is still used for utilities such as config and unzip. Don't call phoenix' `Application::processEvents`, it swallows arrow keys (`IsDialogMessage`), and they only work again with the first key repeat.
+- `main.cpp` holds the SDL3/OpenGL setup, main loop and the ImGui windows: Debugger (traces), Schematic (its contents are in `schematic.cpp`) and Console. The old phoenix UI is only in the git history (`main_old.cpp` and `ui/*_window.h` in 4e87213). The phoenix library with nall, which it needed, was removed later. What was still used of it is now in `config.cpp` (settings files) and `unzip.cpp` (ROMs).
 - `Video` renders to an FBO texture, which the main loop draws as the background behind the ImGui windows.
 - `LED_DISPLAY` (`chips/led_display.cpp`) is a matrix of 7-segment digits, like the score panel of `monacogp`. It measures how long each segment is lit, and `Video` draws it for each frame in the free space beside the picture, so it is also in headless screenshots. The game's `LedDisplay` describes the layout, also of the `gauges` and `lamps`.
 - For `VIDEO_MONITOR_TYPE(RGB)`, `Video` doesn't draw each color change with OpenGL. It adds up the brightness of each output pixel in software (`RgbBeam`) and uploads the finished frame.

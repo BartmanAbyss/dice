@@ -229,12 +229,12 @@ private:
 	static constexpr double PULSE = 1e-6;
 	static constexpr Ram2111Desc* RAMS[] = { &b97_10f_desc, &b97_11f_desc, &b97_11e_desc, &b97_11h_desc }; // 1s first
 
-	std::string filename;                           // empty: off
+	std::filesystem::path filename;                 // empty: off
 	std::vector<int> scores;                        // from the file, the oldest one first
 	int players = 0, pulses = 0;                    // pulses: still to do
 	bool ready = false;                             // the scores are in the RAM
 
-	static std::string get_filename(const Circuit& circuit);
+	static std::filesystem::path get_filename(const Circuit& circuit);
 	void load();
 	void write_ram() const;
 	void save() const;
@@ -284,12 +284,12 @@ CUSTOM_LOGIC( ScoreMemory::start_search )
 		chip->pending_event = chip->circuit->queue_push(chip, uint64_t(PULSE / Circuit::timescale));
 }
 
-std::string ScoreMemory::get_filename(const Circuit& circuit)
+std::filesystem::path ScoreMemory::get_filename(const Circuit& circuit)
 {
 	if(!Settings::keep_scores) return {};
 	if(!Settings::scores_file.empty()) return Settings::scores_file;
 	if(!((DipswitchBase*)&b97_save_desc)->state) return {};
-	return std::filesystem::path(circuit.game_config.filename).replace_filename("monacogp_scores.txt").string();
+	return circuit.game_config.filename.parent_path() / "monacogp_scores.txt";
 }
 
 void ScoreMemory::load()
@@ -302,7 +302,7 @@ void ScoreMemory::load()
 	for(int score; valid && file >> score; scores.push_back(score))
 		valid = score >= 0 && score <= 9999;
 	if(!valid || !file.eof()) {
-		log_print("ERROR: {} is damaged, the high scores are not loaded and won't be saved", filename);
+		log_print("ERROR: {} is damaged, the high scores are not loaded and won't be saved", to_utf8(filename));
 		filename.clear();
 		scores.clear();
 		players = 0;
@@ -310,7 +310,7 @@ void ScoreMemory::load()
 	}
 
 	pulses = players;
-	log_print("Loaded {} scores from {}", scores.size(), filename);
+	log_print("Loaded {} scores from {}", scores.size(), to_utf8(filename));
 }
 
 void ScoreMemory::write_ram() const
@@ -331,7 +331,8 @@ void ScoreMemory::save() const
 	if(!ready) return; // quit during the reset
 
 	// First to another file, so that the old one stays if something goes wrong
-	const std::string temp = filename + ".tmp";
+	std::filesystem::path temp = filename;
+	temp += ".tmp";
 	std::ofstream file(temp);
 	file << "players " << players << "\n";
 	for(int i = 1; i <= 256; i++) {
@@ -343,7 +344,7 @@ void ScoreMemory::save() const
 
 	std::error_code error;
 	if(file) std::filesystem::rename(temp, filename, error);
-	if(!file || error) log_print("ERROR: can't write {}", filename);
+	if(!file || error) log_print("ERROR: can't write {}", to_utf8(filename));
 }
 
 template<int FROM, int TO> static CHIP_LOGIC(SCORE_MEMORY_FEEDBACK) { pin[TO] = pin[FROM]; }

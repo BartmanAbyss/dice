@@ -5,6 +5,11 @@
 #include <vector>
 #include <mutex>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h> // OutputDebugStringA
+#endif
+
 extern std::vector<std::string> log_lines;  // Your global log
 extern std::mutex log_mutex;
 inline size_t log_max_lines = 1000; // older lines are dropped

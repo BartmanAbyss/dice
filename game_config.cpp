@@ -1,10 +1,5 @@
-#include <nall/platform.hpp>
-#include <nall/directory.hpp>
-
 #include "game_config.h"
 #include "chips/dipswitch.h"
-
-using namespace nall;
 
 bool GameConfig::isDipswitch(const ChipDesc* chip)
 {
@@ -23,9 +18,7 @@ bool GameConfig::isPotentiometer(const ChipDesc* chip)
 GameConfig::GameConfig(const CircuitDesc* desc, const char* name)
 {
     // Load config file
-	auto config_path = configpath() / "dice";
-	std::filesystem::create_directories(config_path);
-	filename = (config_path / (std::string(name) + "settings.cfg")).string();
+    filename = config_directory() / (std::string(name) + "settings.cfg");
 
     bool has_config = addSettings(desc);
     for(const SubcircuitDesc& d : desc->get_sub_circuits())

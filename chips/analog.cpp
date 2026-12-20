@@ -783,7 +783,7 @@ template<int COLUMNS> void AnalogBoard::Impl::run(Block& b, int ticks)
 		{
 			int limit = ticks - pos;
 			if(b.active_timers) for(int t : b.timers) if(t) limit = std::min(limit, t);
-			const int level = std::min(max_level, std::bit_width(uint32_t(limit)) - 1);
+			const int level = std::min<int>(max_level, std::bit_width(uint32_t(limit)) - 1);
 			apply<COLUMNS>(b.solution->step[level], b.x.data(), columns, b.x_new.data(), num_caps);
 			for(int i = num_caps; i < columns; i++) b.x_new[i] = b.x[i]; // also replaces the padding
 			const bool valid = !apply<COLUMNS>(b.solution->conditions, b.x_new.data(), columns, b.check_values.data(), b.solution->checks.size())
