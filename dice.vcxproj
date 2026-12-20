@@ -286,6 +286,7 @@
     <ClInclude Include="extern\manymouse\manymouse.h" />
     <ClInclude Include="realtime.h" />
     <ClInclude Include="settings.h" />
+    <ClInclude Include="simd.h" />
     <ClInclude Include="unzip.h" />
     <ClInclude Include="ui\logo.h" />
     <ClInclude Include="ui\menu.h" />

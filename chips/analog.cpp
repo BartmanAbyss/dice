@@ -1,6 +1,7 @@
 #include "analog.h"
 #include "../circuit.h"
 #include "../log.h"
+#include "../simd.h"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +9,6 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
-#include <emmintrin.h>
 #include <map>
 #include <set>
 #include <sstream>
@@ -173,29 +173,29 @@ template<int COLUMNS> inline bool apply(const Matrix& m, const double* x, int co
 {
 	if constexpr(COLUMNS != 0) columns = COLUMNS;
 	const double* p = m.data();
-	const __m128d limit = _mm_set1_pd(-TOLERANCE);
-	__m128d below = _mm_setzero_pd();
+	const simd::Double2 limit = simd::set(-TOLERANCE);
+	simd::Mask2 below = simd::no_mask();
 	for(; rows > 2; rows -= 4, result += 4)
 	{
-		__m128d a = _mm_setzero_pd(), b = a;
+		simd::Double2 a = simd::set(0.), b = a;
 		for(int c = 0; c < columns; c++, p += 4)
 		{
-			const __m128d v = _mm_set1_pd(x[c]);
-			a = _mm_add_pd(a, _mm_mul_pd(_mm_loadu_pd(p), v));
-			b = _mm_add_pd(b, _mm_mul_pd(_mm_loadu_pd(p + 2), v));
+			const simd::Double2 v = simd::set(x[c]);
+			a = simd::add(a, simd::mul(simd::load(p), v));
+			b = simd::add(b, simd::mul(simd::load(p + 2), v));
 		}
-		_mm_storeu_pd(result, a);
-		_mm_storeu_pd(result + 2, b);
-		below = _mm_or_pd(below, _mm_or_pd(_mm_cmplt_pd(a, limit), _mm_cmplt_pd(b, limit)));
+		simd::store(result, a);
+		simd::store(result + 2, b);
+		below = simd::either(below, simd::either(simd::less(a, limit), simd::less(b, limit)));
 	}
 	if(rows > 0)
 	{
-		__m128d a = _mm_setzero_pd();
-		for(int c = 0; c < columns; c++, p += 2) a = _mm_add_pd(a, _mm_mul_pd(_mm_loadu_pd(p), _mm_set1_pd(x[c])));
-		_mm_storeu_pd(result, a);
-		below = _mm_or_pd(below, _mm_cmplt_pd(a, limit));
+		simd::Double2 a = simd::set(0.);
+		for(int c = 0; c < columns; c++, p += 2) a = simd::add(a, simd::mul(simd::load(p), simd::set(x[c])));
+		simd::store(result, a);
+		below = simd::either(below, simd::less(a, limit));
 	}
-	return _mm_movemask_pd(below) != 0;
+	return simd::any(below);
 }
 
 struct Element

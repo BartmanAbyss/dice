@@ -1,12 +1,12 @@
 #include "video.h"
 #include "led_display.h"
 #include "../circuit.h"
+#include "../simd.h"
 
 #include "GL/glew.h"
 
 #include <algorithm>
 #include <cassert>
-#include <xmmintrin.h>
 
 /*
 	Inputs:
@@ -268,10 +268,10 @@ void Video::draw_rgb(Chip* chip) {
 
 	// This is called for each color change, more than 100000 times per frame
 	const float level = (chip->inputs & HALF_MASK) ? 0.5f : 1.f;
-	const __m128 color = _mm_setr_ps((rgb & R_MASK) ? level : 0.f, (rgb & G_MASK) ? level : 0.f, (rgb & B_MASK) ? level : 0.f, 0.f);
+	const simd::Float4 color = simd::set((rgb & R_MASK) ? level : 0.f, (rgb & G_MASK) ? level : 0.f, (rgb & B_MASK) ? level : 0.f, 0.f);
 	auto add = [&](int x, float coverage) {
 		float* p = &beam.line[x].r;
-		_mm_storeu_ps(p, _mm_add_ps(_mm_loadu_ps(p), _mm_mul_ps(color, _mm_set1_ps(coverage))));
+		simd::store(p, simd::add(simd::load(p), simd::mul(color, simd::set(coverage))));
 	};
 
 	if(beam.scale_time != scanline_time || beam.scale_width != beam.width) {

@@ -46,6 +46,14 @@ static void parse(std::string_view s, const Configuration::Value& value)
             if(s.ends_with('"')) s.remove_suffix(1);
             *data = s;
         }
+        else if constexpr(std::is_same_v<T, double>)
+        {
+            // Not from_chars, Apple's library only has it for integers
+            const std::string text(s);
+            char* end;
+            const double d = strtod(text.c_str(), &end);
+            if(end != text.c_str()) *data = d;
+        }
         else
             std::from_chars(s.data(), s.data() + s.size(), *data); // doesn't change it if there is no number
     }, value);

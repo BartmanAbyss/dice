@@ -2,9 +2,9 @@
 #include "chip_desc.h"
 #include "log.h"
 #include "processors.h"
+#include "simd.h"
 
 #include <algorithm>
-#include <immintrin.h>
 
 // Sends the output of a chip to a later stage
 static CUSTOM_LOGIC( pipeline_port )
@@ -161,7 +161,7 @@ void Pipeline::thread(int stage)
 	for(uint32_t last_run = 0;; last_run++)
 	{
 		// The next run usually follows after a few microseconds
-		for(int i = 0; i < 2000 && run_count.load(std::memory_order_acquire) == last_run; i++) _mm_pause();
+		for(int i = 0; i < 2000 && run_count.load(std::memory_order_acquire) == last_run; i++) simd::pause();
 		run_count.wait(last_run, std::memory_order_acquire);
 		if(quit) return;
 
@@ -180,7 +180,7 @@ void Pipeline::run(int64_t time)
 	run_count.notify_all();
 
 	run_later(stages.back());
-	while(num_running.load(std::memory_order_acquire)) _mm_pause();
+	while(num_running.load(std::memory_order_acquire)) simd::pause();
 }
 
 // All signals before this time have been sent
@@ -199,7 +199,7 @@ void Pipeline::send(Port& port, uint64_t time)
 	if(link.next_write - link.read_before >= Link::SIZE)
 	{
 		publish(stages[link.from], time); // the later stage may have to wait for another one that needs this
-		while(link.next_write - (link.read_before = link.read.load(std::memory_order_acquire)) >= Link::SIZE) _mm_pause();
+		while(link.next_write - (link.read_before = link.read.load(std::memory_order_acquire)) >= Link::SIZE) simd::pause();
 	}
 	link.signals[link.next_write % Link::SIZE] = { time, port.index };
 	link.next_write++;
@@ -245,7 +245,7 @@ void Pipeline::run_later(Stage& stage)
 		{
 			if(limit == end_time.load(std::memory_order_acquire)) break;
 			if(++waited > 10000) std::this_thread::yield(); // not enough processor cores?
-			else _mm_pause();
+			else simd::pause();
 			continue;
 		}
 		last_limit = limit;

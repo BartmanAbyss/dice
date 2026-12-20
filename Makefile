@@ -9,6 +9,7 @@
 BUILD := build/$(shell uname -s | tr A-Z a-z)
 BIN := $(BUILD)/dice
 
+# -ffp-contract=off: no fused multiply-add, so that the results are the same on all processors
 SRC := $(wildcard *.cpp chips/*.cpp games/*.cpp ui/*.cpp extern/imgui/*.cpp) extern/glew/src/glew.c $(wildcard extern/manymouse/*.c)
 OBJ := $(SRC:%=$(BUILD)/%.o)
 
@@ -31,7 +32,7 @@ $(BIN): $(OBJ)
 
 $(BUILD)/%.cpp.o: %.cpp
 	@mkdir -p $(@D)
-	$(CXX) -std=gnu++20 -pthread -MMD -MP $(DEFINES) $(INCLUDES) $(CXXFLAGS) -c $< -o $@
+	$(CXX) -std=gnu++20 -ffp-contract=off -pthread -MMD -MP $(DEFINES) $(INCLUDES) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD)/%.c.o: %.c
 	@mkdir -p $(@D)

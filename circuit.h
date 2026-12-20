@@ -14,8 +14,7 @@
 #include "chips/audio.h"
 #include "chips/input.h"
 #include "pipeline.h"
-
-#include <xmmintrin.h>
+#include "simd.h"
 
 #define MIN_QUEUE_SIZE 256 // Initial size of the event queue
 
@@ -139,7 +138,7 @@ inline bool Circuit::run_event(uint64_t limit)
 
     const QueueEntry event = *q;
     queue_size--;
-    if(queue_size) _mm_prefetch((const char*)&q[-1].chip->inputs, _MM_HINT_T0);
+    if(queue_size) simd::prefetch(&q[-1].chip->inputs);
     global_time = event.time;
 
     if(event.time == event.chip->pending_event)

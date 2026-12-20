@@ -19,6 +19,7 @@
     <ClInclude Include="input_desc.h" />
     <ClInclude Include="realtime.h" />
     <ClInclude Include="settings.h" />
+    <ClInclude Include="simd.h" />
     <ClInclude Include="unzip.h" />
     <ClInclude Include="video_desc.h" />
     <ClInclude Include="chips\2533.h">

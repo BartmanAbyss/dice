@@ -38,7 +38,7 @@ wsl -d Ubuntu-26.04 -e bash -c 'cd /mnt/c/code/dice && make -j24 BUILD=$HOME/dic
 - Check there after larger changes: MSVC accepts missing includes and other things that g++ doesn't.
 - All games have the same sound as on Windows and the same picture (at most 1 of 255 different). Only in `monacogp`, edges of colors are sometimes one pixel beside those on Windows, with any driver of Mesa. The simulated signals are the same. Probably `finish_rgb_frame`: its texture is stretched with `GL_NEAREST`, and drivers round differently when a pixel is exactly between two lines.
 - Mesa uses software rendering (llvmpipe) in WSL unless it is told to use the GPU: `GALLIUM_DRIVER=d3d12`, for the NVIDIA card also `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA`. Measure only with it. The golden game then takes 4.8 ms per frame, on Windows 5.0 (9950X, 4 threads), and 5.9 with llvmpipe. Binding the process to 8 cores with `taskset` is slower.
-- macOS is not tested. Keep the files for it: `ui/Info.plist`, `ui/icon.icns` (`make osx`), `chips/video_cgl.h` and those in `extern/manymouse`.
+- macOS is built by GitHub (`.github/workflows/macos.yml`), for Intel and Apple Silicon. It also runs all games without ROMs, the artifacts have pictures, sounds and logs. No Mac is available for other tests. Vector instructions are in `simd.h`, for SSE2 and NEON. Keep the files for it: `ui/Info.plist`, `ui/icon.icns` (`make osx`), `chips/video_cgl.h` and those in `extern/manymouse`.
 
 ### Headless runs (`headless.cpp`)
 

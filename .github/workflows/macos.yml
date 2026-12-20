@@ -1,0 +1,74 @@
+# Builds DICE on Macs and runs all games without a window. The pictures, sounds and logs are in the artifacts, to compare
+# them with those of Windows (also without ROMs there, because they are not in the repository).
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'README.txt', 'doc/**', 'perf/**', 'dice.sln', 'dice.vcxproj*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: intel, os: macos-26-intel }
+          - { name: apple-silicon, os: macos-26 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install SDL 3
+        run: brew install --quiet sdl3 pkgconf
+
+      - name: Build
+        run: |
+          clang --version
+          make -k -j$(sysctl -n hw.ncpu) BUILD=build/macos CXXFLAGS="-O2 -w" CFLAGS="-O2 -w"
+
+      - name: Run games
+        env:
+          SDL_AUDIO_DRIVER: dummy
+        run: |
+          mkdir -p out
+          failed=0
+          for game in $(grep -oE 'GAME\( "[^"]*", *[a-z0-9_]+' game_list.h | sed 's/.*[ ,]//'); do
+            args="-headless 3000"
+            if [ $game = monacogp ]; then args="-headless 8000 -key 300-450:5 -key 1500-20000:Up -key 1500-2150:Left"; fi
+            if build/macos/dice $game -window -defaults $args -interval 250 -screenshot out/$game.bmp -log out/$game.txt -wav out/$game.wav; then
+              echo "$game: ok"
+            else
+              echo "::error::$game failed with exit code $?"
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: Picture of the menu
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          SDL_AUDIO_DRIVER: dummy
+        run: |
+          build/macos/dice & pid=$!
+          sleep 8
+          screencapture -x out/menu.png
+          kill -0 $pid && kill $pid
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: macos-${{ matrix.name }}
+          path: out
+          retention-days: 14
