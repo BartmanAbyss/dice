@@ -54,14 +54,17 @@ template<int BIT> static CUSTOM_LOGIC( RAM_2111 )
 	chip->state = PASSIVE;
 	chip->inputs ^= mask;
 
-	Ram2111Desc& data = *(Ram2111Desc*)chip->custom_data;
-	uint8_t& word = data[chip->inputs & ADDR_MASK];
+	Ram2111Desc& ram = *(Ram2111Desc*)chip->custom_data;
+	uint8_t& word = ram.data[chip->inputs & ADDR_MASK];
 
 	int new_out = 1;
 	if(!(chip->inputs & CE_MASK))
 	{
 		if(!(chip->inputs & RW_MASK))
+		{
 			word = (word & ~(1 << BIT)) | ((chip->inputs & D_MASK) ? 1 << BIT : 0);
+			ram.last_write = chip->inputs & ADDR_MASK;
+		}
 		else if(!(chip->inputs & OD_MASK))
 			new_out = (word >> BIT) & 1;
 	}

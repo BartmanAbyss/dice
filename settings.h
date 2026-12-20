@@ -32,6 +32,8 @@ struct Settings : nall::configuration
 {
     std::string filename;
     static inline bool use_files = true; // false: only use the defaults, for reproducible headless runs
+    static inline bool keep_scores = true;
+    static inline std::string scores_file; // instead of the one beside the settings, for tests
     unsigned num_mice;
 
     bool pause, throttle;

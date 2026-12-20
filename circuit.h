@@ -2,6 +2,7 @@
 #define CIRCUIT_H
 
 #include <stdint.h>
+#include <functional>
 #include <vector>
 
 #include "settings.h"
@@ -90,6 +91,8 @@ public:
     bool optimization_backoff = false; // see OPTIMIZATION_BACKOFF
 
     LedDisplay* led_display = nullptr; // drawn by Video
+
+    std::vector<std::function<void()>> on_close; // called before the circuit is deleted, e.g. to save something
 
     int queue_size;
     std::vector<QueueEntry> queue;

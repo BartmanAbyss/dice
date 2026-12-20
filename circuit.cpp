@@ -797,6 +797,7 @@ Circuit::Circuit(const Circuit& c)
 Circuit::~Circuit()
 {
     pipeline.reset(); // stops its threads
+    for(const auto& f : on_close) f();
 
     for(std::vector<Chip*>::iterator it = chips.begin(); it != chips.end(); ++it)
     {

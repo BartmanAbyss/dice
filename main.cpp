@@ -641,6 +641,8 @@ int main(int argc, char** argv)
 	if(headless.enabled()) {
 		log_max_lines = SIZE_MAX; // keep everything for -log
 		Settings::use_files = !headless.defaults;
+		Settings::keep_scores = !headless.scores.empty();
+		Settings::scores_file = headless.scores;
 		Pipeline::stage_limit = headless.threads;
 		Circuit::connection_overrides = headless.connections;
 		Circuit::game_traces = !headless.vcd.empty(); // they are slow

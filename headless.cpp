@@ -25,6 +25,7 @@ bool HeadlessOptions::parse(int argc, char** argv, int& i) {
 	if(strcmp(argv[i], "-defaults") == 0) { defaults = true; return true; }
 	if(auto v = value("-frames")) { frames = v; return true; }
 	if(auto v = value("-wav")) { wav = v; return true; }
+	if(auto v = value("-scores")) { scores = v; return true; }
 	if(auto v = value("-threads")) { threads = atoi(v); return true; }
 
 	auto parse_signal = [](const std::string& name) -> DebugNet {

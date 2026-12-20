@@ -3,7 +3,11 @@
 
 #include "../chip_desc.h"
 
-typedef uint8_t Ram2111Desc[256]; // 4 bits each
+struct Ram2111Desc
+{
+	uint8_t data[256]; // 4 bits each
+	int last_write;    // address
+};
 
 extern CHIP_DESC( 2111 );
 

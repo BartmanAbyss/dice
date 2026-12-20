@@ -5,6 +5,10 @@
 #include "../circuit_desc.h"
 #include "../circuit.h"
 #include "monacogp_sound.h"
+#include "../log.h"
+
+#include <filesystem>
+#include <fstream>
 
 // TODO
 // - V counts 0x008-0x0ff, then 0x1f0-0x1ff, that doesn't seem right
@@ -203,6 +207,156 @@ static LedDisplay b97_led_display = create_led_display();
 
 static CapacitorDesc b97_c1_desc(P_FARAD(470));
 static Ram2111Desc b97_10f_desc, b97_11f_desc, b97_11e_desc, b97_11h_desc; // scores of the last 256 games, one digit each
+
+static DipswitchDesc b97_save_desc("savescores", "Save high scores", 1, "Off", "On");
+
+// Not on the boards: keeps the scores and the number of players in a text file. The real machine forgets them without power.
+// During the reset after power on, the board fills the RAM with the score 0, and stops at any address. So the scores are
+// loaded at the end of the reset. The file has them from the oldest to the newest one, the next game overwrites the oldest.
+// The counter for the players (10B, 10C, 10D) is set with additional clock pulses, and another one starts the search for
+// the best 5 scores, which the board only does after a game.
+// Inputs: 1 (clock for both, after a game), 2 (reset, high at power on)
+// Outputs: 3 (clock for the players with additional pulses), 4 (clock for the search with an additional pulse)
+class ScoreMemory
+{
+public:
+	static CUSTOM_LOGIC( update );
+	static CUSTOM_LOGIC( start_search );
+
+private:
+	static constexpr double START_DELAY = 1e-3;     // after the reset
+	static constexpr double SEARCH_DELAY = 5e-3;    // after the pulses for the players
+	static constexpr double PULSE = 1e-6;
+	static constexpr Ram2111Desc* RAMS[] = { &b97_10f_desc, &b97_11f_desc, &b97_11e_desc, &b97_11h_desc }; // 1s first
+
+	std::string filename;                           // empty: off
+	std::vector<int> scores;                        // from the file, the oldest one first
+	int players = 0, pulses = 0;                    // pulses: still to do
+	bool ready = false;                             // the scores are in the RAM
+
+	static std::string get_filename(const Circuit& circuit);
+	void load();
+	void write_ram() const;
+	void save() const;
+};
+static ScoreMemory score_memory;
+
+CUSTOM_LOGIC( ScoreMemory::update )
+{
+	ScoreMemory& m = *(ScoreMemory*)chip->custom_data;
+	chip->state = PASSIVE;
+
+	if(!mask) { // initialization
+		m = {};
+		m.filename = get_filename(*chip->circuit);
+		if(!m.filename.empty()) {
+			m.load();
+			chip->circuit->on_close.push_back([&m] { m.save(); });
+		}
+		return;
+	}
+
+	chip->inputs ^= mask;
+	const bool clock = chip->inputs & 1, reset = chip->inputs & 2;
+	if(mask == 1 && !clock && !reset) m.players = (m.players + 1) % 1000;
+	if(mask == 2 && !reset && !m.ready && !m.filename.empty()) {
+		m.write_ram();
+		m.ready = true;
+		if(m.pulses) chip->pending_event = chip->circuit->queue_push(chip, uint64_t(START_DELAY / Circuit::timescale));
+	}
+	if(mask == 4) { // our own output, a bit later
+		if(!chip->output) m.pulses--;
+		if(m.pulses) chip->pending_event = chip->circuit->queue_push(chip, uint64_t(PULSE / Circuit::timescale));
+	}
+}
+
+CUSTOM_LOGIC( ScoreMemory::start_search )
+{
+	const ScoreMemory& m = *(ScoreMemory*)chip->custom_data;
+	chip->state = PASSIVE;
+	if(!mask) return;
+
+	chip->inputs ^= mask;
+	const bool reset = chip->inputs & 1;
+	if(mask == 1 && !reset && !m.scores.empty())
+		chip->pending_event = chip->circuit->queue_push(chip, uint64_t(SEARCH_DELAY / Circuit::timescale));
+	if(mask == 2 && chip->output) // our own output, a bit later
+		chip->pending_event = chip->circuit->queue_push(chip, uint64_t(PULSE / Circuit::timescale));
+}
+
+std::string ScoreMemory::get_filename(const Circuit& circuit)
+{
+	if(!Settings::keep_scores) return {};
+	if(!Settings::scores_file.empty()) return Settings::scores_file;
+	if(!((DipswitchBase*)&b97_save_desc)->state) return {};
+	return std::filesystem::path(circuit.game_config.filename).replace_filename("monacogp_scores.txt").string();
+}
+
+void ScoreMemory::load()
+{
+	if(!std::filesystem::exists(filename)) return;
+
+	std::ifstream file(filename);
+	std::string word;
+	bool valid = bool(file >> word >> players) && word == "players" && players >= 0 && players <= 999;
+	for(int score; valid && file >> score; scores.push_back(score))
+		valid = score >= 0 && score <= 9999;
+	if(!valid || !file.eof()) {
+		log_print("ERROR: {} is damaged, the high scores are not loaded and won't be saved", filename);
+		filename.clear();
+		scores.clear();
+		players = 0;
+		return;
+	}
+
+	pulses = players;
+	log_print("Loaded {} scores from {}", scores.size(), filename);
+}
+
+void ScoreMemory::write_ram() const
+{
+	// Not at the last address: in its first pass (9999), the search starts after it
+	const int count = std::min<int>(scores.size(), 255);
+	for(int i = 0; i < count; i++) {
+		int score = scores[scores.size() - 1 - i]; // the newest one first
+		for(Ram2111Desc* ram : RAMS) {
+			ram->data[(RAMS[0]->last_write - 1 - i) & 0xff] = score % 10;
+			score /= 10;
+		}
+	}
+}
+
+void ScoreMemory::save() const
+{
+	if(!ready) return; // quit during the reset
+
+	// First to another file, so that the old one stays if something goes wrong
+	const std::string temp = filename + ".tmp";
+	std::ofstream file(temp);
+	file << "players " << players << "\n";
+	for(int i = 1; i <= 256; i++) {
+		int score = 0;
+		for(int digit = 3; digit >= 0; digit--) score = score * 10 + RAMS[digit]->data[(RAMS[0]->last_write + i) & 0xff];
+		if(score) file << score << "\n"; // 0 is the same as an empty place
+	}
+	file.close();
+
+	std::error_code error;
+	if(file) std::filesystem::rename(temp, filename, error);
+	if(!file || error) log_print("ERROR: can't write {}", filename);
+}
+
+template<int FROM, int TO> static CHIP_LOGIC(SCORE_MEMORY_FEEDBACK) { pin[TO] = pin[FROM]; }
+template<int TO, int PULSES> static CHIP_LOGIC(SCORE_MEMORY_CLOCK) { pin[TO] = pin[1] ^ pin[PULSES]; }
+static CHIP_DESC(SCORE_MEMORY) = {
+	CUSTOM_CHIP_START(&ScoreMemory::update) INPUT_PINS(1, 2, i2) OUTPUT_PIN(i1),
+	CHIP_START(SCORE_MEMORY_FEEDBACK<i1, i2>) INPUT_PINS(i1) OUTPUT_PIN(i2) OUTPUT_DELAY_NS(10.0, 10.0),
+	CHIP_START(SCORE_MEMORY_CLOCK<3, i1>) INPUT_PINS(1, i1) OUTPUT_PIN(3) OUTPUT_DELAY_NS(1.0, 1.0),
+	CUSTOM_CHIP_START(&ScoreMemory::start_search) INPUT_PINS(2, i4) OUTPUT_PIN(i3),
+	CHIP_START(SCORE_MEMORY_FEEDBACK<i3, i4>) INPUT_PINS(i3) OUTPUT_PIN(i4) OUTPUT_DELAY_NS(10.0, 10.0),
+	CHIP_START(SCORE_MEMORY_CLOCK<4, i3>) INPUT_PINS(1, i3) OUTPUT_PIN(4) OUTPUT_DELAY_NS(1.0, 1.0),
+	CHIP_DESC_END
+};
 
 static Wheel1Desc wheel_desc;
 static CapacitorDesc b99_c4_desc(U_FARAD(1), 220); // R3
@@ -2415,6 +2569,8 @@ CIRCUIT_LAYOUT_END
 // a photo of the board shows that there are no others. 2E-1 is a 7417 there, not a 7416
 // Pages 28 (I), 29 (K) and 30 (J) of monaco gp.pdf
 static CIRCUIT_LAYOUT(board97)
+	CHIP("SAVE", DIPSWITCH, &b97_save_desc) // only for the setting
+	CHIP("SCORES", SCORE_MEMORY, &score_memory)
 	CHIP("2E-1", 7417)
 	CHIP("2H", 7408)
 	CHIP("3F", 7485)
@@ -2547,7 +2703,7 @@ static CIRCUIT_LAYOUT(board97)
 	CONNECTION("11A",6, "11D",5)
 
 	// 12B, 12C, 12D: the search. Compares each of the 256 scores in the RAM with 9999, 9998, ... 0 (1.4 seconds)
-	CONNECTION("13F",4, "11C",1)
+	CONNECTION("SCORES",4, "11C",1)
 	CONNECTION("13D",8, "11C",2)
 	CONNECTION("11C",3, "12B",12)
 	CONNECTION(VCC, "12B",1)
@@ -2840,7 +2996,9 @@ static CIRCUIT_LAYOUT(board97)
 	CONNECTION("11A",10, "10A",3)
 
 	// 10B, 10C, 10D '390: N, number of players (J)
-	CONNECTION("13F",4, "10B",1)
+	CONNECTION("13F",4, "SCORES",1)
+	CONNECTION("13A",6, "SCORES",2)
+	CONNECTION("SCORES",3, "10B",1)
 	CONNECTION("13A",6, "10B",2)
 	CONNECTION("10B",3, "10B",4)
 	CONNECTION("13A",6, "10C",2)
