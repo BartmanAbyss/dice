@@ -76,6 +76,84 @@ static CHIP_DESC(PEDAL) = {
 	CHIP_DESC_END
 };
 
+// Not on the boards: the tachometer of the cockpit cabinet (the upright has none) and the gear.
+// It shows the voltage that controls the pitch of the engine (sound board, sheet D-3, IC50 pin 8 -> IC49 pin 14 -> pad H).
+// That part of the sheet is simulated here again, see monacogp_sound.h, because the sound has its own thread, and the
+// picture would have to wait for it.
+// The other end of the meter is at pad 7 (IC47 pin 6), which is only connected to ground while the engine can be heard.
+// Inputs: 1-4 (S-ACCE.A-D), 5 (SHIFT, high in high gear), 6 (/COIN IN), 7 (/GAME), 8 (/S-ACCI)
+class Tachometer
+{
+public:
+	static CUSTOM_LOGIC( update );
+
+	// 1: full scale. The meter has 15K and 750 uA (note on sheet D-3)
+	float get_value(uint64_t time) { advance(time); return float(needle / (15e3 * 750e-6)); }
+	bool is_high_gear() const { return (inputs >> 4) & 1; }
+
+private:
+	static constexpr double STEP = 1e-3;         // seconds
+	static constexpr double OPAMP_MAX = 10.5;    // LM324 with 12 V
+	static constexpr double DIODE_VOLTAGE = 0.5;
+	static constexpr double NEEDLE_TIME = 0.1;   // inertia of the needle, a guess
+
+	uint32_t inputs = 0;
+	uint64_t last_time = 0;
+	double capacitor = 0, needle = 0;            // C62, and the voltage that the needle shows
+
+	// MY CAR SOUND ON, like IC60 on sheet D-4
+	bool is_engine_on() const {
+		const bool coin_in = !((inputs >> 5) & 1), game = !((inputs >> 6) & 1), accident = !((inputs >> 7) & 1);
+		return coin_in && !(game && accident);
+	}
+	void advance(uint64_t time);
+};
+static Tachometer tachometer;
+
+CUSTOM_LOGIC( Tachometer::update )
+{
+	Tachometer& t = *(Tachometer*)chip->custom_data;
+	chip->state = PASSIVE;
+	t.advance(chip->circuit->global_time);
+	chip->inputs ^= mask;
+	t.inputs = chip->inputs;
+}
+
+void Tachometer::advance(uint64_t time)
+{
+	if(time < last_time) { capacitor = needle = 0; last_time = 0; } // the circuit was restarted
+
+	// R294-R298: 4 bits to analog. Low is a bit more than 0 V, because of the pull-ups with 1K
+	static constexpr double BITS[] = { 1 / 390e3, 1 / 220e3, 1 / 100e3, 1 / 51e3 }, R298 = 1 / 390e3;
+	double current = R298, sum = R298;
+	for(int i = 0; i < 4; i++) {
+		sum += BITS[i];
+		current += BITS[i] * ((inputs >> i) & 1 ? 1 : 0.02);
+	}
+	const double speed = std::min(12 * current / sum, OPAMP_MAX);
+
+	for(double left = (time - last_time) * Circuit::timescale; left > 0; left -= STEP) {
+		const double step = std::min(left, STEP);
+
+		// C62 is charged by R300, below speed 8 also by R302 (IC54), and discharged by R299 and D21 as well
+		double conductance = 1 / 150e3, target = speed / 150e3;
+		if(!((inputs >> 3) & 1)) { conductance += 1 / 68.3e3; target += speed / 68.3e3; }
+		if(capacitor > speed + DIODE_VOLTAGE) { conductance += 1 / 33e3; target += (speed + DIODE_VOLTAGE) / 33e3; }
+		target /= conductance;
+		capacitor += (target - capacitor) * (1 - std::exp(-step * conductance / 47e-6));
+
+		// R301, R303: in high gear, the engine is slower at the same speed
+		const double voltage = capacitor * (is_high_gear() ? 470. / (470 + 220) : 1);
+		needle += ((is_engine_on() ? voltage : 0) - needle) * (1 - std::exp(-step / NEEDLE_TIME));
+	}
+	last_time = time;
+}
+
+static CHIP_DESC(TACHOMETER) = {
+	CUSTOM_CHIP_START(&Tachometer::update) INPUT_PINS(1, 2, 3, 4, 5, 6, 7, 8),
+	CHIP_DESC_END
+};
+
 // The LEDs, arranged like on the cabinet. Rows: 1ST-5TH, score, players / 10s of the time, ranking / 1s of the time
 static LedDisplay create_led_display() {
 	using enum LedDisplay::Panel;
@@ -112,6 +190,13 @@ static LedDisplay create_led_display() {
 		d.texts.push_back({ RIGHT, 4.f, 13.5f + i * 11.f, 3.f, names[i], white });
 		number(RIGHT, 13.5f, 11.5f + i * 11.f, 7.f, i, 3, 4);
 	}
+
+	// The dial is like on a cockpit cabinet, also that L is above H on the shifter. The machine has no lamps for the gear
+	d.boxes.push_back({ RIGHT, 1.5f, 68.f, 38.f, 29.f, 0.5f, blue });
+	d.gauges.push_back({ RIGHT, 15.5f, 82.5f, 12.5f, 120.f, 12, "RPM X1000", [](uint64_t time) { return tachometer.get_value(time); } });
+	d.texts.push_back({ RIGHT, 30.1f, 71.5f, 2.2f, "GEAR", white });
+	d.lamps.push_back({ RIGHT, 29.5f, 86.f, 8.f, 8.f, "H", { 1.f, 0.55f, 0.05f }, [] { return tachometer.is_high_gear(); } });
+	d.lamps.push_back({ RIGHT, 29.5f, 76.f, 8.f, 8.f, "L", { 0.1f, 0.85f, 0.2f }, [] { return !tachometer.is_high_gear(); } });
 	return d;
 }
 static LedDisplay b97_led_display = create_led_display();
@@ -5433,6 +5518,18 @@ CIRCUIT_LAYOUT( monacogp )
 	VIDEO(monacogp)
 	AUDIO(monacogp)
 	INPUT(monacogp)
+
+	// Drawn beside the picture, like the LEDs. The outputs go to the sound board, too
+	CHIP("TACHOMETER", TACHOMETER, &tachometer)
+	CONNECTION(B77 ic13,8, "TACHOMETER",1)
+	CONNECTION(B77 ic13,6, "TACHOMETER",2)
+	CONNECTION(B77 ic13,4, "TACHOMETER",3)
+	CONNECTION(B77 ic13,2, "TACHOMETER",4)
+	CONNECTION(B77 ic29,8, "TACHOMETER",5)
+	CONNECTION(B77 ic31,10, "TACHOMETER",6)
+	CONNECTION(B77 ic31,8, "TACHOMETER",7)
+	CONNECTION(B77 ic13,12, "TACHOMETER",8)
+	PIPELINE_STAGE("TACHOMETER", 4)
 
 	// Helper gates, not on the boards
 	CHIP("XF", 7404)

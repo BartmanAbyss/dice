@@ -5,6 +5,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstring>
+#include <numbers>
+#include <string>
 
 // Inputs of each column, see INPUT_PINS
 static constexpr uint32_t SEGMENTS_SHIFT = LedDisplay::ROWS;
@@ -58,12 +62,18 @@ static std::array<uint8_t, 7> get_letter(char c)
 	case 'R': return { 0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001 };
 	case 'S': return { 0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110 };
 	case 'T': return { 0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100 };
+	case 'X': return { 0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001 };
 	case 'Y': return { 0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100 };
+	case '0': return { 0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110 };
 	case '1': return { 0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110 };
 	case '2': return { 0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111 };
 	case '3': return { 0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110 };
 	case '4': return { 0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010 };
 	case '5': return { 0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110 };
+	case '6': return { 0b01110, 0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110 };
+	case '7': return { 0b11111, 0b00001, 0b00010, 0b00100, 0b00100, 0b01000, 0b01000 };
+	case '8': return { 0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110 };
+	case '9': return { 0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110 };
 	case '\'': return { 0b00100, 0b00100, 0b01000, 0b00000, 0b00000, 0b00000, 0b00000 };
 	default: return {};
 	}
@@ -75,6 +85,62 @@ static void draw_quad(float x0, float y0, float x1, float y1)
 	glVertex2f(x1, y0);
 	glVertex2f(x1, y1);
 	glVertex2f(x0, y1);
+}
+
+static void draw_text(float x0, float y0, float height, const char* text)
+{
+	const float size = height / 7.f;
+	for(const char* c = text; *c; c++, x0 += 6 * size) {
+		const auto letter = get_letter(*c);
+		for(int row = 0; row < 7; row++)
+			for(int column = 0; column < 5; column++)
+				if((letter[row] >> (4 - column)) & 1)
+					draw_quad(x0 + column * size, y0 + row * size, x0 + (column + 1) * size, y0 + (row + 1) * size);
+	}
+}
+
+static void draw_text_centered(float x, float y, float height, const char* text)
+{
+	const float width = (strlen(text) * 6 - 1) * height / 7.f;
+	draw_text(x - width * 0.5f, y - height * 0.5f, height, text);
+}
+
+static void draw_gauge(const LedDisplay::Gauge& g, float x, float y, float radius, float value)
+{
+	// Position on the dial. r is relative to the radius, side is the distance from that line
+	auto vertex = [&](float degrees, float r, float side = 0.f) {
+		const float a = degrees * std::numbers::pi_v<float> / 180.f, s = std::sin(a), c = std::cos(a);
+		glVertex2f(x + (r * s + side * c) * radius, y + (side * s - r * c) * radius);
+	};
+	auto ring = [&](float from, float to, float inner, float outer) {
+		const int steps = std::max(1, int((to - from) / 5.f));
+		for(int i = 0; i < steps; i++) {
+			const float a = from + (to - from) * i / steps, b = from + (to - from) * (i + 1) / steps;
+			vertex(a, inner); vertex(a, outer); vertex(b, outer); vertex(b, inner);
+		}
+	};
+	auto line = [&](float degrees, float from, float to, float from_width, float to_width) {
+		vertex(degrees, from, -from_width); vertex(degrees, to, -to_width); vertex(degrees, to, to_width); vertex(degrees, from, from_width);
+	};
+	auto angle = [&](float v) { return g.angle * (2.f * v / g.max - 1.f); };
+
+	glColor3f(0.1f, 0.1f, 0.1f);
+	ring(0.f, 360.f, 0.f, 0.85f);
+	glColor3f(0.2f, 0.2f, 0.2f);
+	ring(0.f, 360.f, 0.85f, 1.f);
+
+	glColor3f(0.85f, 0.85f, 0.85f);
+	for(int v = 0; v <= g.max; v++) {
+		line(angle(v), 0.72f, 0.82f, 0.012f, 0.012f);
+		const float a = angle(v) * std::numbers::pi_v<float> / 180.f;
+		draw_text_centered(x + std::sin(a) * 0.58f * radius, y - std::cos(a) * 0.58f * radius, 0.14f * radius, std::to_string(v).c_str());
+	}
+	draw_text_centered(x, y + 0.62f * radius, 0.11f * radius, g.text);
+
+	glColor3f(0.95f, 0.15f, 0.05f);
+	line(angle(std::clamp(value, 0.f, 1.f) * g.max), 0.f, 0.78f, 0.03f, 0.015f);
+	glColor3f(0.04f, 0.04f, 0.04f);
+	ring(0.f, 360.f, 0.f, 0.27f);
 }
 
 void LedDisplay::draw(uint64_t time, int window_width, int window_height, int x, int width)
@@ -118,17 +184,20 @@ void LedDisplay::draw(uint64_t time, int window_width, int window_height, int x,
 	}
 
 	for(const Text& t : texts) {
-		const float size = t.height * unit / 7.f;
-		const float y0 = t.y * unit;
-		float x0 = left[t.panel] + t.x * unit;
 		glColor3f(t.color.r, t.color.g, t.color.b);
-		for(const char* c = t.text; *c; c++, x0 += 6 * size) {
-			const auto letter = get_letter(*c);
-			for(int row = 0; row < 7; row++)
-				for(int column = 0; column < 5; column++)
-					if((letter[row] >> (4 - column)) & 1)
-						draw_quad(x0 + column * size, y0 + row * size, x0 + (column + 1) * size, y0 + (row + 1) * size);
-		}
+		draw_text(left[t.panel] + t.x * unit, t.y * unit, t.height * unit, t.text);
+	}
+
+	for(const Gauge& g : gauges)
+		draw_gauge(g, left[g.panel] + g.x * unit, g.y * unit, g.radius * unit, g.get_value(time));
+
+	for(const Lamp& l : lamps) {
+		const float level = l.is_lit() ? 1.f : 0.12f; // faintly visible if it is off
+		const float x0 = left[l.panel] + l.x * unit, y0 = l.y * unit, w = l.width * unit, h = l.height * unit;
+		glColor3f(l.color.r * level, l.color.g * level, l.color.b * level);
+		draw_quad(x0, y0, x0 + w, y0 + h);
+		glColor3f(0.f, 0.f, 0.f);
+		draw_text_centered(x0 + w * 0.5f, y0 + h * 0.5f, h * 0.5f, l.text);
 	}
 
 	for(const Digit& d : digits) {
