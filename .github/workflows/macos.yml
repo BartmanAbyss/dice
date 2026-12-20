@@ -1,5 +1,5 @@
 # Builds DICE on Macs and runs all games without a window. The pictures, sounds and logs are in the artifacts, to compare
-# them with those of Windows (also without ROMs there, because they are not in the repository).
+# them with those of Windows. Games whose ROMs are not in the repository run without them.
 name: macOS
 
 on:
@@ -15,6 +15,10 @@ concurrency:
   group: macos-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  SDL_VERSION: 3.4.22
+  SDL_SHA256: 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+
 jobs:
   build:
     strategy:
@@ -29,13 +33,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install SDL 3
-        run: brew install --quiet sdl3 pkgconf
+      # Not from Homebrew, it has no packages for Intel anymore and compiles everything that is needed for it
+      - name: SDL 3 from the cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ~/sdl3
+          key: sdl3-${{ env.SDL_VERSION }}-${{ matrix.os }}
+
+      - name: Build SDL 3
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          curl -fsSLo sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz
+          echo "$SDL_SHA256  sdl.tar.gz" | shasum -a 256 -c
+          tar xzf sdl.tar.gz -C "$RUNNER_TEMP"
+          cmake -S "$RUNNER_TEMP/SDL3-$SDL_VERSION" -B "$RUNNER_TEMP/sdl-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl3" -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build "$RUNNER_TEMP/sdl-build" -j$(sysctl -n hw.ncpu)
+          cmake --install "$RUNNER_TEMP/sdl-build"
 
       - name: Build
         run: |
           clang --version
-          make -k -j$(sysctl -n hw.ncpu) BUILD=build/macos CXXFLAGS="-O2 -w" CFLAGS="-O2 -w"
+          make -k -j$(sysctl -n hw.ncpu) BUILD=build/macos CXXFLAGS="-O2 -w" CFLAGS="-O2 -w" \
+            SDL_CFLAGS="-I$HOME/sdl3/include" SDL_LIBS="-L$HOME/sdl3/lib -lSDL3 -Wl,-rpath,$HOME/sdl3/lib"
 
       - name: Run games
         env:
@@ -61,6 +81,9 @@ jobs:
         env:
           SDL_AUDIO_DRIVER: dummy
         run: |
+          # The screen has only 1024x768
+          mkdir -p "$HOME/Library/Application Support/dice"
+          printf 'window.x = 30\nwindow.y = 70\nwindow.width = 960\nwindow.height = 600\n' > "$HOME/Library/Application Support/dice/settings.cfg"
           build/macos/dice & pid=$!
           sleep 8
           screencapture -x out/menu.png

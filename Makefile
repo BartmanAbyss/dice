@@ -15,9 +15,11 @@ OBJ := $(SRC:%=$(BUILD)/%.o)
 
 CXXFLAGS ?= -O2
 CFLAGS ?= -O2
-INCLUDES := -Iextern -Iextern/glew/include $(shell pkg-config --cflags sdl3)
+SDL_CFLAGS ?= $(shell pkg-config --cflags sdl3)
+SDL_LIBS ?= $(shell pkg-config --libs sdl3)
+INCLUDES := -Iextern -Iextern/glew/include $(SDL_CFLAGS)
 DEFINES := -DGLEW_STATIC
-LIBS := $(shell pkg-config --libs sdl3)
+LIBS := $(SDL_LIBS)
 
 ifeq ($(shell uname -s),Darwin)
 LIBS += -framework OpenGL -framework Cocoa -framework Carbon -framework IOKit
