@@ -1,37 +1,18 @@
 #include "settings.h"
 
 #include <format>
-#include <SDL3/SDL_keycode.h>
-
-//using namespace phoenix;
-
-const char KeyAssignment::ScancodeName[][16] = {
-    "None",
-    "Escape", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
-    "PrintScreen", "ScrollLock", "Pause",
-    "Insert", "Delete", "Home", "End", "PageUp", "PageDown",
-    "Up", "Down", "Left", "Right",
-    
-    "~", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace",
-    "[", "]", "\\", ";", "'", ",", ".", "/",
-    "Tab", "CapsLock", "Enter", "L Shift", "R Shift", "L Control", "R Control", "L Super", "R Super", "L Alt", "R Alt", "Spacebar", "Menu",
-    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
-    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-    "NumLock", "Keypad /", "Keypad *", "Keypad -", "Keypad +", "Keypad Enter", "Keypad .",      
-    "Keypad 1", "Keypad 2", "Keypad 3", "Keypad 4", "Keypad 5", "Keypad 6", "Keypad 7", "Keypad 8", "Keypad 9", "Keypad 0"  
-};
+#include <SDL3/SDL_keyboard.h>
 
 const KeyAssignment KeyAssignment::None(KeyAssignment::NONE, 0, 0);
 
-const int Settings::Audio::FREQUENCIES[] = { 22500, 44100, 48000, 96000 };
+const int Settings::Audio::FREQUENCIES[] = { 22050, 44100, 48000, 96000 };
 
-std::string KeyAssignment::name()
+std::string KeyAssignment::name() const
 {
     if(type == KEYBOARD)
     {
-        if(button > SDL_SCANCODE_COUNT)
-            button = SDL_SCANCODE_UNKNOWN;
-        return ScancodeName[button];
+        const char* name = button < SDL_SCANCODE_COUNT ? SDL_GetScancodeName((SDL_Scancode)button) : "";
+        return *name ? name : std::format("Key {}", button);
     }
     
     if(type == JOYSTICK_AXIS)
@@ -129,10 +110,17 @@ Settings::Settings() : num_mice(0), pause(false), throttle(true), fullscreen(fal
     append(audio.volume = 500, "audio.volume");
     append(audio.mute = false, "audio.mute");
 
-    append(video.status_visible = true, "video.status_visible");
+    append(video.show_fps = true, "video.status_visible");
     append(video.keep_aspect = true, "video.keep_aspect");
     append(video.multisampling = Video::FOUR_X, "video.multisampling");
-    append(video.vsync = false, "video.vsync");
+
+    append(window.x = 0, "window.x");
+    append(window.y = 0, "window.y");
+    append(window.width = 0, "window.width");
+    append(window.height = 0, "window.height");
+    append(window.maximized = false, "window.maximized");
+
+    append(last_game = "", "last_game");
 
     // Paddles
     unsigned num = 1;
@@ -226,6 +214,6 @@ Settings::Settings() : num_mice(0), pause(false), throttle(true), fullscreen(fal
     appendKey(input.ui.pause = KeyAssignment(KeyAssignment::KEYBOARD, SDL_SCANCODE_P), "input.ui.pause");
     appendKey(input.ui.throttle = KeyAssignment(KeyAssignment::KEYBOARD, SDL_SCANCODE_INSERT), "input.ui.throttle");
     appendKey(input.ui.fullscreen = KeyAssignment(KeyAssignment::KEYBOARD, SDL_SCANCODE_F11), "input.ui.fullscreen");
-    appendKey(input.ui.quit = KeyAssignment(KeyAssignment::KEYBOARD, SDL_SCANCODE_ESCAPE), "input.ui.quit");
+    appendKey(input.ui.menu = KeyAssignment(KeyAssignment::KEYBOARD, SDL_SCANCODE_ESCAPE), "input.ui.quit");
 } 
 

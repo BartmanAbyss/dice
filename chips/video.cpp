@@ -66,10 +66,27 @@ Video::Video() : scanline_time(0), current_time(0), initial_time(0),
 v_size(0), v_pos(0), frame_count(0), desc(&VideoDesc::DEFAULT), color(3 << 8) {
 }
 
-void Video::video_init(int width, int height, const Settings::Video& settings) {
-	glDeleteTextures(2, tex);
-	glDeleteFramebuffers(2, fbo);
-	glDeleteFramebuffers(2, rbo);
+void Video::reset() {
+	scanline_time = current_time = initial_time = 0;
+	v_size = v_pos = 0;
+	frame_count = 0;
+	last_frame_time = frame_period = 0;
+	std::fill(beam.line.begin(), beam.line.end(), RgbBeam::Color{});
+	beam.pixels.clear();
+}
+
+void Video::video_init(int width, int height, const Settings::Video& settings, bool keep_picture) {
+	// While the game is paused, there won't be a new picture
+	const uint32_t old_fbo = fbo[1 - double_buffer], old_tex = tex[1 - double_buffer];
+	const int old_x = this->x, old_y = this->y, old_width = this->width, old_height = this->height;
+	keep_picture = keep_picture && old_fbo;
+
+	for(int i = 0; i < 2; i++) {
+		if(keep_picture && i == 1 - double_buffer) continue; // later
+		glDeleteTextures(1, &tex[i]);
+		glDeleteFramebuffers(1, &fbo[i]);
+	}
+	glDeleteRenderbuffers(2, rbo);
 	glDeleteFramebuffers(2, mso);
 
 	auto samples = [&] {
@@ -150,6 +167,15 @@ void Video::video_init(int width, int height, const Settings::Video& settings) {
 	beam.width = horizontal ? width : height;
 	beam.line.assign(beam.width, {});
 	beam.pixels.clear();
+
+	if(keep_picture) {
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, old_fbo);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[1 - double_buffer]);
+		glBlitFramebuffer(old_x, old_y, old_x + old_width, old_y + old_height, x, y, x + width, y + height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glDeleteTextures(1, &old_tex);
+		glDeleteFramebuffers(1, &old_fbo);
+	}
 }
 
 void Video::activate() {

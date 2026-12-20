@@ -1,9 +1,7 @@
-//#include <phoenix.hpp>
 #include <nall/platform.hpp>
 #include "manymouse/manymouse.h"
 
 using namespace nall;
-//using namespace phoenix;
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_stdlib.h"
@@ -21,12 +19,7 @@ using namespace nall;
 #include "game_list.h"
 
 #include "chips/input.h"
-//#include "ui/audio_window.h"
-//#include "ui/video_window.h"
-//#include "ui/input_window.h"
-//#include "ui/dipswitch_window.h"
-//#include "ui/game_window.h"
-//#include "ui/logo.h"
+#include "ui/menu.h"
 
 #include <set>
 #include <functional>
@@ -117,12 +110,8 @@ std::mutex log_mutex;
 #pragma comment(lib, "SDL3.lib")
 #endif
 
-#define DEBUG
-#undef DEBUG
-
-static const char VERSION_STRING[] = "DICE 0.9";
-
 struct MainWindow {
+	SDL_Window* window;
 	Settings settings;
 	Input* input{};
 	Video* video{};
@@ -137,206 +126,28 @@ struct MainWindow {
 
 	bool save_settings = true;
 
+	int video_width = 0, video_height = 0; // in pixels, size of the window when the video was initialized
+
 	// see run_until_refresh
 	double refresh_rate = 60; // Hz
 	int refresh = 0; // number of refreshes since the last frame
 	RealTimeClock since_last_frame; // since the start of the refresh where the last frame was completed
 
-	struct UserInterfaceState {
-		bool pause, throttle, fullscreen, quit;
+	struct Hotkeys { bool menu, pause, throttle, fullscreen; };
+	Hotkeys prev_hotkeys{};
 
-		static UserInterfaceState getCurrent(MainWindow& main_window) {
-			return { main_window.input->getKeyPressed(main_window.settings.input.ui.pause),
-					 main_window.input->getKeyPressed(main_window.settings.input.ui.throttle),
-					 main_window.input->getKeyPressed(main_window.settings.input.ui.fullscreen),
-					 main_window.input->getKeyPressed(main_window.settings.input.ui.quit) };
-		}
-	};
-	UserInterfaceState prev_ui_state{ false, false, false, false };
-
-	MainWindow(SDL_Window* window) {
+	MainWindow(SDL_Window* window) : window(window) {
 		// Load config file
 		auto config_path = configpath() / "dice";
 		std::filesystem::create_directories(config_path);
 		settings.filename = (config_path / "settings.cfg").string();
 		if(Settings::use_files) settings.load();
-		/*
-				onClose = &Application::quit;
 
-				// Game menu
-				game_menu.setText("Game");
-
-				new_game_item.setText("New Game...");
-				new_game_item.onActivate = [&] { game_window.create(geometry().position()); };
-				game_window.cancel_button.onActivate = [&] { game_window.setModal(false); game_window.setVisible(false); };
-
-				game_window.start_button.onActivate = [&]
-				{
-					GameDesc& g = game_list[game_window.game_view.selection()];
-					if(circuit) delete circuit;
-					circuit = new Circuit(settings, *input, *video, g.desc, g.command_line);
-					game_window.setModal(false);
-					game_window.setVisible(false);
-					onSize();
-				};
-
-				game_menu.append(new_game_item);
-
-				end_game_item.setText("End Game");
-				end_game_item.onActivate = [&]
-				{
-					if(circuit)
-					{
-						delete circuit;
-						circuit = nullptr;
-					}
-					onSize();
-				};
-				game_menu.append(end_game_item);
-
-				game_menu.append(game_sep[0]);
-				pause_item.setText("Pause");
-				pause_item.onToggle = [&] { settings.pause = pause_item.checked(); };
-				throttle_item.setText("Throttle");
-				throttle_item.setChecked(true);
-				throttle_item.onToggle = [&]
-				{
-					settings.throttle = throttle_item.checked();
-					if(settings.throttle && circuit) // Adjust rtc
-					{
-						uint64_t emu_time = circuit->global_time * 1000000.0 * Circuit::timescale;
-						circuit->rtc += int64_t(circuit->rtc.get_usecs()) - emu_time;
-					}
-				};
-				game_menu.append(pause_item, throttle_item);
-
-				game_menu.append(game_sep[1]);
-				exit_item.setText("Exit");
-				exit_item.onActivate = onClose;
-				game_menu.append(exit_item);
-
-				append(game_menu);
-
-				// Settings menu
-				settings_menu.setText("Settings");
-
-				audio_item.setText("Audio Settings...");
-				settings_menu.append(audio_item);
-				audio_item.onActivate = [&] { audio_window.create(geometry().position()); };
-				audio_window.onClose = audio_window.exit_button.onActivate = [&]
-				{
-					mute_item.setChecked(settings.audio.mute);
-					audio_window.setModal(false);
-					audio_window.setVisible(false);
-					if(circuit) circuit->audio.toggle_mute();
-				};
-				mute_item.setText("Mute Audio");
-				mute_item.setChecked(settings.audio.mute);
-				mute_item.onToggle = [&]
-				{
-					settings.audio.mute = mute_item.checked();
-					if(circuit) circuit->audio.toggle_mute();
-				};
-
-				settings_menu.append(mute_item);
-				settings_menu.append(settings_sep[0]);
-
-				video_item.setText("Video Settings...");
-				video_item.onActivate = [&] { video_window.create(geometry().position()); };
-				status_visible_item.setText("Status Bar Visible");
-				status_visible_item.setChecked(settings.video.status_visible);
-				status_visible_item.onToggle = [&]
-				{
-					settings.video.status_visible = status_visible_item.checked();
-					setStatusVisible(settings.video.status_visible);
-				};
-				fullscreen_item.setText("Fullscreen");
-				fullscreen_item.onToggle = [&] { toggleFullscreen(fullscreen_item.checked()); };
-				settings_menu.append(video_item, status_visible_item, fullscreen_item);
-
-				settings_menu.append(settings_sep[1]);
-				input_item.setText("Configure Inputs...");
-				input_item.onActivate = [&] { input_window.create(geometry().position()); };
-				input_window.onClose = [&]
-				{
-					if(input_window.active_selector) input_window.active_selector->assign(KeyAssignment::None);
-					input_window.setModal(false);
-					input_window.setVisible(false);
-				};
-				input_window.exit_button.onActivate = [&]
-				{
-					if(input_window.active_selector)
-						input_window.active_selector->assign(KeyAssignment::None);
-					else
-					{
-						input_window.setModal(false);
-						input_window.setVisible(false);
-					}
-				};
-
-				settings_menu.append(input_item);
-
-				dipswitch_item.setText("Configure DIP Switches...");
-				dipswitch_item.onActivate = [&]
-				{
-					int selection = 0;
-					if(circuit) for(int i = 0; i < dipswitch_window.game_configs.size(); i++)
-					{
-						if(circuit->game_config == dipswitch_window.game_configs[i])
-						{
-							selection = i;
-							break;
-						}
-					}
-					dipswitch_window.create(geometry().position(), selection);
-				};
-				dipswitch_window.onClose = dipswitch_window.exit_button.onActivate = [&]
-				{
-					dipswitch_window.game_configs[dipswitch_window.current_config].save();
-					dipswitch_window.setModal(false);
-					dipswitch_window.setVisible(false);
-				};
-				settings_menu.append(settings_sep[2]);
-				settings_menu.append(dipswitch_item);
-
-				append(settings_menu);
-
-				setStatusVisible(settings.video.status_visible);
-
-				setBackgroundColor({0, 0, 0});
-				layout.setMargin(0);
-				viewport = new Viewport();
-				layout.append(*viewport, {~0, ~0});
-				append(layout);
-		*/
 		// Initialize SDL, input, etc.
 		settings.num_mice = ManyMouse_Init();
 
 		input = new Input();
 		video = new Video();
-		/*
-				onSize = [&] {
-
-					if((signed)geometry().height < 0 || (signed)geometry().width < 0)
-						return;
-
-					video->video_init(geometry().width, geometry().height, settings.video);
-
-					if(circuit == nullptr)
-					{
-						drawLogo();
-					}
-
-					viewport->setFocused();
-				};
-
-				setTitle(VERSION_STRING);
-				setFrameGeometry({(Desktop::workspace().width - 640) / 2, (Desktop::workspace().height - 480) / 2, 640, 480});
-				setMenuVisible();
-				setVisible();
-
-				onSize();
-		*/
 	}
 
 	~MainWindow() {
@@ -346,62 +157,84 @@ struct MainWindow {
 		delete input;
 	}
 
-	void toggleFullscreen(bool fullscreen) {
+	void set_fullscreen(bool fullscreen) {
 		settings.fullscreen = fullscreen;
-		/*
-				fullscreen_item.setChecked(fullscreen);
-				setStatusVisible(!fullscreen && settings.video.status_visible);
-				setMenuVisible(!fullscreen);
-				setFullScreen(fullscreen);
-		*/
-		video->show_cursor(!fullscreen);
-		//       onSize();
+		SDL_SetWindowFullscreen(window, fullscreen); // without changing the resolution
+#ifdef _WIN32
+		// If an OpenGL window has exactly the size of the screen, the driver bypasses the compositor, but Display relies on it
+		SDL_Rect bounds;
+		if(fullscreen && SDL_SyncWindow(window) && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &bounds))
+			SetWindowPos((HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr),
+				nullptr, bounds.x, bounds.y, bounds.w, bounds.h + 1, SWP_NOZORDER | SWP_NOACTIVATE);
+#endif
 	}
 
-	void drawLogo() {
-		/*        glViewport(0, 0, geometry().width, geometry().height);
+	void set_throttle(bool throttle) {
+		settings.throttle = throttle;
+		if(throttle && circuit) // it may be far ahead
+			circuit->rtc += (int64_t)circuit->rtc.get_usecs() - int64_t(circuit->global_time * 1000000.0 * Circuit::timescale);
+	}
 
-				glMatrixMode(GL_PROJECTION);
-				glLoadIdentity();
-				glOrtho(0.0, geometry().width, geometry().height, 0.0, -1.0, 1.0);
-				glMatrixMode(GL_MODELVIEW);
-				glLoadIdentity();
+	// After the size of the window, the settings or the game have changed
+	void update_video(bool keep_picture) {
+		int width, height;
+		SDL_GetWindowSizeInPixels(window, &width, &height);
+		if(width <= 0 || height <= 0) return;
+		video->video_init(width, height, settings.video, keep_picture);
+		video_width = width;
+		video_height = height;
+	}
 
-				glClearColor(0,0,0,0);
-				glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+	// The events for this are not reliable, there is none for fullscreen
+	bool is_resized() {
+		int width, height;
+		SDL_GetWindowSizeInPixels(window, &width, &height);
+		return width > 0 && height > 0 && (width != video_width || height != video_height);
+	}
 
-				glEnable(GL_TEXTURE_2D);
+	// Same place as last time, if it is still on a display
+	void restore_window() {
+		const auto& w = settings.window;
+		if(w.width < 100 || w.height < 100) return;
 
-				glBindTexture(GL_TEXTURE_2D, 0);
-				glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		int count = 0;
+		SDL_DisplayID* displays = SDL_GetDisplays(&count);
+		const SDL_Rect title{ w.x, w.y, w.width, 30 };
+		for(int i = 0; i < count; i++) {
+			SDL_Rect usable, visible;
+			if(SDL_GetDisplayUsableBounds(displays[i], &usable) && SDL_GetRectIntersection(&title, &usable, &visible) && visible.w >= 100 && visible.h >= 10) {
+				SDL_SetWindowSize(window, w.width, w.height);
+				SDL_SetWindowPosition(window, w.x, w.y);
+				break;
+			}
+		}
+		SDL_free(displays);
+		if(w.maximized) SDL_MaximizeWindow(window);
+	}
 
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-				glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	void remember_window() {
+		const auto flags = SDL_GetWindowFlags(window);
+		if(flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) return;
+		auto& w = settings.window;
+		w.maximized = flags & SDL_WINDOW_MAXIMIZED;
+		if(w.maximized) return;
+		SDL_GetWindowPosition(window, &w.x, &w.y);
+		SDL_GetWindowSize(window, &w.width, &w.height);
+	}
 
-				unsigned logo_width = logo_data[0x12];
-				unsigned logo_height = logo_data[0x16];
-				int logo_x = (geometry().width - logo_width*4) / 2;
-				int logo_y = (geometry().height - logo_height*4) / 2;
-
-				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, logo_width, logo_height, 0, GL_RGB, GL_UNSIGNED_BYTE, &logo_data[0x36]);
-
-				glBindTexture (GL_TEXTURE_2D, 0);
-				glBegin(GL_QUADS);
-					glColor3f(1.0, 1.0, 1.0);
-					glTexCoord2f(0.0, 1.0);
-					glVertex3f(logo_x + 0.0, logo_y + 0.0, 0.0);
-					glTexCoord2f(1.0, 1.0);
-					glVertex3f(logo_x + logo_width*4, logo_y + 0.0, 0.0);
-					glTexCoord2f(1.0, 0.0);
-					glVertex3f(logo_x + logo_width*4, logo_y + logo_height*4, 0.0);
-					glTexCoord2f(0.0, 0.0);
-					glVertex3f(logo_x + 0.0, logo_y + logo_height*4, 0.0);
-				glEnd();
-
-				video->swap_buffers();*/
+	// Returns the keys that were just pressed. None while the UI needs the keyboard
+	Hotkeys get_hotkeys(bool blocked) {
+		const auto& ui = settings.input.ui;
+		input->keyboard_captured = false; // they must be known, otherwise they seem to be pressed later
+		const Hotkeys now{
+			.menu = input->getKeyPressed(ui.menu) || input->getKeyboardState(SDL_SCANCODE_ESCAPE), // Esc always works, in case there is no other key
+			.pause = input->getKeyPressed(ui.pause),
+			.throttle = input->getKeyPressed(ui.throttle),
+			.fullscreen = input->getKeyPressed(ui.fullscreen)
+		};
+		const Hotkeys prev = std::exchange(prev_hotkeys, now);
+		if(blocked || !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) return {};
+		return { now.menu && !prev.menu, now.pause && !prev.pause, now.throttle && !prev.throttle, now.fullscreen && !prev.fullscreen };
 	}
 
 	void step(int64_t time) {
@@ -492,80 +325,8 @@ struct MainWindow {
 
 	void run() {
 		input->poll_input();
-
-		if(circuit && !settings.pause) {
-			run_until_refresh();
-
-			update_fps();
-
-			//if(emu_time > 1.56e6) onClose();
-		} else {
-			SDL_Delay(10);
-			//          if(settings.pause && statusText() != "Paused") setStatusText("Paused");
-			//          else if(!settings.pause && statusText() != VERSION_STRING) setStatusText(VERSION_STRING);
-			//          if(circuit == nullptr && (focused() || video_window.focused())) drawLogo();
-		}
-		/*
-				if(input_window.active_selector)
-				{
-					auto key_state = Keyboard::state();
-
-					for(unsigned i = 0; i < key_state.size(); i++)
-						if(key_state[i]) input_window.active_selector->assign({KeyAssignment::KEYBOARD, i});
-
-					//Check Joystick Events
-					SDL_Event event;
-					while(SDL_PollEvent(&event))
-					{
-						switch(event.type)
-						{
-						case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
-							input_window.active_selector->assign({KeyAssignment::JOYSTICK_BUTTON, event.jbutton.button, (unsigned)event.jbutton.which});
-							break;
-						case SDL_EVENT_JOYSTICK_AXIS_MOTION:
-							if(!input_window.active_selector->allow_joystick) break;
-							if(abs(event.jaxis.value) > 8192)
-							{
-								unsigned axis = (event.jaxis.axis << 1) | (event.jaxis.value > 0);
-								input_window.active_selector->assign({KeyAssignment::JOYSTICK_AXIS, axis, (unsigned)event.jaxis.which});
-							}
-						default:
-							break;
-						}
-					}
-				}
-				else // Handle user interface inputs
-
-				{
-					UserInterfaceState ui_state = UserInterfaceState::getCurrent(*this);
-
-					// Don't update ui inputs while main window is in the background
-					if(focused())
-					{
-						if(ui_state.quit && !prev_ui_state.quit)
-						{
-							onClose();
-						}
-						if(ui_state.pause && !prev_ui_state.pause)
-						{
-							settings.pause = !settings.pause;
-							pause_item.setChecked(settings.pause);
-						}
-						if(ui_state.fullscreen && !prev_ui_state.fullscreen)
-						{
-							fullscreen_item.setChecked(!settings.fullscreen);
-							fullscreen_item.onToggle();
-						}
-						if(ui_state.throttle && !prev_ui_state.throttle)
-						{
-							throttle_item.setChecked(!settings.throttle);
-							throttle_item.onToggle();
-						}
-					}
-
-					prev_ui_state = ui_state;
-				}
-		*/
+		run_until_refresh();
+		update_fps();
 	}
 };
 
@@ -636,7 +397,9 @@ int main(int argc, char** argv)
 {
 	// Needed before the window is created, which stays hidden in headless mode
 	HeadlessOptions headless;
-	for(int i = 2; i < argc; i++)
+	const char* game_name = argc > 1 && argv[1][0] != '-' ? argv[1] : nullptr;
+	const int first_option = game_name ? 2 : 1;
+	for(int i = first_option; i < argc; i++)
 		headless.parse(argc, argv, i);
 	if(headless.enabled()) {
 		log_max_lines = SIZE_MAX; // keep everything for -log
@@ -654,32 +417,6 @@ int main(int argc, char** argv)
 		printf("Error: SDL_Init(): %s\n", SDL_GetError());
 		return 1;
 	}
-/*
-	// Create GPU Device
-	SDL_GPUDevice* gpu_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB, false, nullptr);
-	if(gpu_device == nullptr) {
-		printf("Error: SDL_CreateGPUDevice(): %s\n", SDL_GetError());
-		return 1;
-	}
-
-	// Create SDL window graphics context
-	float main_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
-	SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-	SDL_Window* window = SDL_CreateWindow("Dear ImGui SDL3+SDL_GPU example", (int)(1280 * main_scale), (int)(800 * main_scale), window_flags);
-	if(window == nullptr) {
-		printf("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
-		return 1;
-	}
-	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-	SDL_ShowWindow(window);
-
-	// Claim window for GPU Device
-	if(!SDL_ClaimWindowForGPUDevice(gpu_device, window)) {
-		printf("Error: SDL_ClaimWindowForGPUDevice(): %s\n", SDL_GetError());
-		return 1;
-	}
-	SDL_SetGPUSwapchainParameters(gpu_device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC);
-*/
 
 #if defined(__APPLE__)
 	// GL 3.2 Core + GLSL 150
@@ -703,7 +440,7 @@ int main(int argc, char** argv)
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 	float main_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
 	SDL_WindowFlags window_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-	SDL_Window* window = SDL_CreateWindow("Dear ImGui SDL3+OpenGL3 example", (int)(1280 * main_scale), (int)(800 * main_scale), window_flags);
+	SDL_Window* window = SDL_CreateWindow("DICE", (int)(1280 * main_scale), (int)(800 * main_scale), window_flags);
 	if(window == nullptr) {
 		printf("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
 		return 1;
@@ -717,8 +454,6 @@ int main(int argc, char** argv)
 	SDL_GL_MakeCurrent(window, gl_context);
 	Display display;
 	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-	if(!headless.enabled())
-		SDL_ShowWindow(window);
 
 	glewInit();
 
@@ -733,8 +468,11 @@ int main(int argc, char** argv)
 // Sort the game list
 std::sort(game_list, game_list + game_list_size);
 
-//auto main_window = new MainWindow(gpu_device);
 auto main_window = new MainWindow(window);
+if(!headless.enabled()) {
+	main_window->restore_window();
+	SDL_ShowWindow(window);
+}
 
 // Init main_window path/window for ROM loader
 app_path = realpath(argv[0]).parent_path();
@@ -743,6 +481,7 @@ app_path = realpath(argv[0]).parent_path();
 srand(time(NULL));
 
 bool enable_debugger = false;
+bool show_debugger = true; // F9
 enum {
 	paused,
 	running,
@@ -756,8 +495,10 @@ SchematicView schematic;
 auto start_game = [&](uint64_t time = 0) {
 	wait_cursor w;
 
-	if(main_window->circuit)
-		delete main_window->circuit;
+	delete main_window->circuit;
+	main_window->circuit = nullptr;
+	RomDesc::clear_cache();
+	main_window->video->reset();
 
 	main_window->video->activate();
 
@@ -766,10 +507,15 @@ auto start_game = [&](uint64_t time = 0) {
 		extra_entries.push_back(CircuitEntry(t.name.c_str(), TRACE_NORMAL, { { t.chip.c_str(), t.pin } }));
 	CircuitDesc extra_desc(extra_entries);
 	main_window->circuit = new Circuit(main_window->settings, *main_window->input, *main_window->video, gameDesc->desc, &extra_desc, enable_debugger, gameDesc->command_line);
-	schematic.set_circuit(*main_window->circuit);
-	if(time)
-		main_window->circuit->run(time);
 	main_window->video->deactivate();
+	main_window->update_video(false); // each game has its own orientation
+
+	schematic.set_circuit(*main_window->circuit);
+	if(time) {
+		main_window->video->activate();
+		main_window->circuit->run(time);
+		main_window->video->deactivate();
+	}
 	main_window->reset_fps();
 };
 
@@ -797,38 +543,72 @@ schematic.on_trace = [&](const SchematicView::PinRef& output) {
 	add_traces({ get_signal(output.chip, output.pin) });
 };
 
-if(argc > 1) {
-	bool start_fullscreen = true;
+bool done = false;
+std::vector<std::function<void()>> pending; // from the menu, for the start of the next frame
 
-	// Parse options
-	for(int i = 2; i < argc; i++) {
-		if(strcmp(argv[i], "-window") == 0) start_fullscreen = false;
-		if(strcmp(argv[i], "-debug") == 0) enable_debugger = true;
-	}
+// Returns what's wrong with its ROMs
+auto new_game = [&](const GameDesc& game) {
+	gameDesc = &game;
+	state = paused;
+	main_window->settings.pause = false;
+	auto problems = RomDesc::check(game.desc);
+	for(const auto& p : problems) log_print("ERROR: {}", p);
+	start_game();
+	SDL_SetWindowTitle(window, std::format("{} - DICE", game.name).c_str());
+	return problems;
+};
 
-	if(headless.enabled()) {
-		enable_debugger = !headless.vcd.empty() || !headless.probes.empty();
-		extra_traces.insert(headless.probes.begin(), headless.probes.end());
-		main_window->settings.throttle = false;
-		main_window->save_settings = false;
-	}
-
-	for(const GameDesc& g : game_list) {
-		if(strcmp(argv[1], g.command_line) == 0) {
-			gameDesc = &g;
-			main_window->toggleFullscreen(start_fullscreen);
+Menu menu(main_window->settings, *main_window->input, {
+	.start_game = [&](const GameDesc& game) {
+		pending.push_back([&] {
+			extra_traces.clear(); // of the previous game
+			menu.game_started(game, new_game(game));
+		});
+	},
+	.reset_game = [&] { pending.push_back([&] { start_game(); }); },
+	.toggle_debugger = [&] {
+		pending.push_back([&] {
+			enable_debugger = menu.debugger_enabled = !enable_debugger;
+			show_debugger = true;
+			state = paused;
 			start_game();
-		}
-	}
+		});
+	},
+	.video_changed = [&] { pending.push_back([&] { main_window->update_video(true); }); },
+	.set_fullscreen = [&](bool fullscreen) { main_window->set_fullscreen(fullscreen); },
+	.set_throttle = [&](bool throttle) { main_window->set_throttle(throttle); },
+	.quit = [&] { done = true; }
+});
+
+// Parse options
+bool start_fullscreen = true; // if a game was given
+for(int i = first_option; i < argc; i++) {
+	if(strcmp(argv[i], "-window") == 0) start_fullscreen = false;
+	if(strcmp(argv[i], "-debug") == 0) enable_debugger = true;
 }
 
-// after circuit
-int width, height;
-SDL_GetWindowSizeInPixels(window, &width, &height);
-main_window->video->video_init(width, height, main_window->settings.video); // TEST
+if(headless.enabled()) {
+	enable_debugger = !headless.vcd.empty() || !headless.probes.empty();
+	extra_traces.insert(headless.probes.begin(), headless.probes.end());
+	main_window->settings.throttle = false;
+	main_window->save_settings = false;
+	start_fullscreen = false;
+}
+
+menu.debugger_enabled = enable_debugger;
+
+const GameDesc* const games_end = game_list + game_list_size;
+const GameDesc* const game = std::find_if(game_list, game_list + game_list_size, [&](const GameDesc& g) { return game_name && strcmp(game_name, g.command_line) == 0; });
+if(game != games_end) {
+	if(start_fullscreen) main_window->set_fullscreen(true);
+	menu.game_started(*game, new_game(*game));
+} else
+	menu.show_games(game_name ? std::format("There is no game called \"{}\"", game_name) : "");
 
 if(headless.enabled()) {
 	if(!main_window->circuit) return 1; // unknown game
+	int width, height;
+	SDL_GetWindowSizeInPixels(window, &width, &height);
 	int result = run_headless(headless, *main_window->circuit, *main_window->video, width, height);
 	delete main_window;
 	SDL_GL_DestroyContext(gl_context);
@@ -837,78 +617,102 @@ if(headless.enabled()) {
 	return result;
 }
 
-	// Setup Dear ImGui style
-	ImGui::StyleColorsDark();
-	//ImGui::StyleColorsLight();
-
-	// Setup scaling
+	Menu::set_style(main_scale);
 	ImGuiStyle& style = ImGui::GetStyle();
-	style.ScaleAllSizes(main_scale);        // Bake a fixed style scale. (until we have a solution for dynamic style scaling, changing this requires resetting Style + calling this again)
-	style.FontScaleDpi = main_scale;        // Set initial font scale. (using io.ConfigDpiScaleFonts=true makes this unnecessary. We leave both here for documentation purpose)
 
 	// Setup Platform/Renderer backends
-/*	ImGui_ImplSDL3_InitForSDLGPU(window);
-	ImGui_ImplSDLGPU3_InitInfo init_info = {};
-	init_info.Device = gpu_device;
-	init_info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(gpu_device, window);
-	init_info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;                      // Only used in multi-viewports mode.
-	init_info.SwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;  // Only used in multi-viewports mode.
-	init_info.PresentMode = SDL_GPU_PRESENTMODE_VSYNC;
-	ImGui_ImplSDLGPU3_Init(&init_info);
-*/
-// Setup Platform/Renderer backends
 	ImGui_ImplSDL3_InitForOpenGL(window, gl_context);
 	ImGui_ImplOpenGL3_Init(glsl_version);
 
-	static bool dock_initialized = false;
+	// Beside the other settings
+	const std::string ini_filename = (std::filesystem::path(main_window->settings.filename).parent_path() / "imgui.ini").string();
+	io.IniFilename = ini_filename.c_str();
 
-	// Load Fonts
-	// - If fonts are not explicitly loaded, Dear ImGui will call AddFontDefault() to select an embedded font: either AddFontDefaultVector() or AddFontDefaultBitmap().
-	//   This selection is based on (style.FontSizeBase * style.FontScaleMain * style.FontScaleDpi) reaching a small threshold.
-	// - You can load multiple fonts and use ImGui::PushFont()/PopFont() to select them.
-	// - If a file cannot be loaded, AddFont functions will return a nullptr. Please handle those errors in your code (e.g. use an assertion, display an error and quit).
-	// - Read 'docs/FONTS.md' for more instructions and details.
-	// - Use '#define IMGUI_ENABLE_FREETYPE' in your imconfig file to use FreeType for higher quality font rendering.
-	// - Remember that in C/C++ if you want to include a backslash \ in a string literal you need to write a double backslash \\ !
-	//style.FontSizeBase = 20.0f;
-	//io.Fonts->AddFontDefaultVector();
-	//io.Fonts->AddFontDefaultBitmap();
-	//io.Fonts->AddFontFromFileTTF("c:\\Windows\\Fonts\\segoeui.ttf");
-	//io.Fonts->AddFontFromFileTTF("../../misc/fonts/DroidSans.ttf");
-	//io.Fonts->AddFontFromFileTTF("../../misc/fonts/Roboto-Medium.ttf");
-	//io.Fonts->AddFontFromFileTTF("../../misc/fonts/Cousine-Regular.ttf");
-	//ImFont* font = io.Fonts->AddFontFromFileTTF("c:\\Windows\\Fonts\\ArialUni.ttf");
-	//IM_ASSERT(font != nullptr);
-
-	// Our state
-	bool show_demo_window = true;
-	bool show_another_window = false;
-	ImVec4 clear_color = ImVec4(0.f, 0.f, 0.f, 1.00f);
+	bool was_active = false;       // the game was running in the last frame
+	bool mouse_clicked = false;    // the user wants to play with the mouse
+	bool cursor_hidden = false;
+	uint64_t active_since = 0;     // ms
 
 	// Main loop
-	bool done = false;
 	while(!done) {
+		for(auto& f : std::exchange(pending, {})) f();
+
 		// Poll and handle events (inputs, window resize, etc.)
 		// You can read the io.WantCaptureMouse, io.WantCaptureKeyboard flags to tell if dear imgui wants to use your inputs.
 		// - When io.WantCaptureMouse is true, do not dispatch mouse input data to your main application, or clear/overwrite your copy of the mouse data.
 		// - When io.WantCaptureKeyboard is true, do not dispatch keyboard input data to your main application, or clear/overwrite your copy of the keyboard data.
 		// Generally you may always pass all inputs to dear imgui, and hide them from your application based on those two flags.
 		// [If using SDL_MAIN_USE_CALLBACKS: call ImGui_ImplSDL3_ProcessEvent() from your SDL_AppEvent() function]
+		const bool was_assigning = menu.is_assigning();
 		SDL_Event event;
 		while(SDL_PollEvent(&event)) {
+			if(menu.process_event(event)) continue;
 			ImGui_ImplSDL3_ProcessEvent(&event);
+			main_window->input->handle_event(event);
 			if(event.type == SDL_EVENT_QUIT)
 				done = true;
 			if(event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))
 				done = true;
-			if(event.type == SDL_EVENT_WINDOW_RESIZED && event.window.windowID == SDL_GetWindowID(window))
-				main_window->video->video_init(event.window.data1, event.window.data2, main_window->settings.video);
+			if(event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+				mouse_clicked = false;
+			if(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && was_active && !io.WantCaptureMouse)
+				mouse_clicked = true;
 		}
+		if(main_window->is_resized())
+			main_window->update_video(true);
+		main_window->remember_window();
+
+		const bool blocked = was_assigning || menu.is_assigning() || io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+		const auto hotkeys = main_window->get_hotkeys(blocked);
+		if(hotkeys.menu)
+			menu.toggle();
+		if(hotkeys.fullscreen)
+			main_window->set_fullscreen(!main_window->settings.fullscreen);
+		if(!menu.is_open()) {
+			if(hotkeys.throttle)
+				main_window->set_throttle(!main_window->settings.throttle);
+			if(hotkeys.pause) {
+				if(enable_debugger) state = state == running ? paused : running;
+				else main_window->settings.pause = !main_window->settings.pause;
+			}
+		}
+
+		const bool game_paused = menu.is_open() || (enable_debugger ? state != running : main_window->settings.pause);
+		const bool active = main_window->circuit && !game_paused;
+		if(active && !was_active) {
+			main_window->reset_fps();
+			active_since = SDL_GetTicks();
+		}
+		was_active = active;
+
+		// The mouse belongs to the game in fullscreen, or after a click into the picture
+		const bool uses_mouse = active && Menu::uses_mouse(*gameDesc, main_window->settings);
+		const bool fullscreen_game = active && main_window->settings.fullscreen && !enable_debugger;
+		const bool focused = SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS;
+		const bool capture_mouse = uses_mouse && focused && (fullscreen_game || mouse_clicked);
+		main_window->input->mouse_enabled = capture_mouse;
+		if(SDL_GetWindowMouseGrab(window) != capture_mouse)
+			SDL_SetWindowMouseGrab(window, capture_mouse); // not the relative mode of SDL, it would take the raw input away from ManyMouse
+		if(const bool hide = capture_mouse || fullscreen_game; hide != cursor_hidden) {
+			cursor_hidden = hide;
+			if(hide) SDL_HideCursor();
+			else SDL_ShowCursor();
+		}
+
+		// Keys are only for the UI if the game doesn't need them
+		auto set_flag = [&](ImGuiConfigFlags flag, bool on) { io.ConfigFlags = on ? io.ConfigFlags | flag : io.ConfigFlags & ~flag; };
+		const bool gamepad_used = was_assigning || hotkeys.menu; // ImGui sees the same button in this frame
+		set_flag(ImGuiConfigFlags_NavEnableKeyboard, !active && !menu.is_assigning());
+		set_flag(ImGuiConfigFlags_NavEnableGamepad, !active && !menu.is_assigning() && !gamepad_used);
+		set_flag(ImGuiConfigFlags_NoMouse, capture_mouse);
+		set_flag(ImGuiConfigFlags_NoMouseCursorChange, cursor_hidden);
 
 		main_window->refresh_rate = display.refresh_rate;
 		main_window->input->keyboard_captured = io.WantTextInput;
-		if(!enable_debugger || state == running)
+		if(active)
 			main_window->run();
+		else
+			main_window->input->poll_input();
 
 		// [If using SDL_MAIN_USE_CALLBACKS: all code below would likely be your SDL_AppIterate() function]
 		if(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
@@ -917,7 +721,6 @@ if(headless.enabled()) {
 		}
 
 		// Start the Dear ImGui frame
-//		ImGui_ImplSDLGPU3_NewFrame();
 		ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplSDL3_NewFrame();
 
@@ -940,12 +743,14 @@ if(headless.enabled()) {
 		}
 
 		// hides all debugger windows to see the screen, doesn't pause or resume
-		static bool show_debugger = true;
 		if(ImGui::IsKeyPressed(ImGuiKey_F9, false))
 			show_debugger = !show_debugger;
 
+		// The menu needs the space. The windows keep their places
+		const bool debugger_visible = enable_debugger && show_debugger && main_window->circuit && !menu.is_open();
+
 		// Keep the debugger windows below the FPS
-		if(enable_debugger && show_debugger) {
+		if(debugger_visible) {
 			ImGui::BeginViewportSideBar("##fps", viewport, ImGuiDir_Up, ImGui::GetFrameHeight(), ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
 			ImGui::End();
 		}
@@ -953,7 +758,7 @@ if(headless.enabled()) {
 		// Submit dockspace
 		ImGui::DockSpaceOverViewport(dockspace_id, viewport, ImGuiDockNodeFlags_PassthruCentralNode);
 
-		if(enable_debugger && show_debugger) {
+		if(debugger_visible) {
 			for(auto& f : run_queue)
 				f();
 			run_queue.clear();
@@ -1338,94 +1143,11 @@ if(headless.enabled()) {
 			ImGui::End();
 
 		}
-/*
-		// 1. Show the big demo window (Most of the sample code is in ImGui::ShowDemoWindow()! You can browse its code to learn more about Dear ImGui!).
-		if(show_demo_window)
-			ImGui::ShowDemoWindow(&show_demo_window);
+		menu.draw(main_scale, !gamepad_used);
 
-		// 2. Show a simple window that we create ourselves. We use a Begin/End pair to create a named window.
-		{
-			static float f = 0.0f;
-			static int counter = 0;
-
-			ImGui::Begin("Hello, world!");                          // Create a window called "Hello, world!" and append into it.
-
-			ImGui::Text("This is some useful text.");               // Display some text (you can use a format strings too)
-			ImGui::Checkbox("Demo Window", &show_demo_window);      // Edit bools storing our window open/close state
-			ImGui::Checkbox("Another Window", &show_another_window);
-
-			ImGui::SliderFloat("float", &f, 0.0f, 1.0f);            // Edit 1 float using a slider from 0.0f to 1.0f
-			ImGui::ColorEdit3("clear color", (float*)&clear_color); // Edit 3 floats representing a color
-
-			if(ImGui::Button("Button"))                            // Buttons return true when clicked (most widgets return true when edited/activated)
-				counter++;
-			ImGui::SameLine();
-			ImGui::Text("counter = %d", counter);
-
-			ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-			ImGui::End();
-		}
-
-		// 3. Show another simple window.
-		if(show_another_window) {
-			ImGui::Begin("Another Window", &show_another_window);   // Pass a pointer to our bool variable (the window will have a closing button that will clear the bool when clicked)
-			ImGui::Text("Hello from another window!");
-			if(ImGui::Button("Close Me"))
-				show_another_window = false;
-			ImGui::End();
-		}
-*/
-		ImVec2 size(io.DisplaySize);
-		ImVec2 origin(0, 0);
-/*
-		// Keep aspect ratio
-		bool horizontal = true;
-		if(main_window->video->desc->orientation == ROTATE_90 || main_window->video->desc->orientation == ROTATE_270)
-			horizontal = false;
-
-		if(main_window->settings.video.keep_aspect) {
-			if(horizontal) {
-				if(size.x > 4 * size.y / 3) {
-					origin.x = (size.x - 4 * size.y / 3) / 2;
-					size.x = 4 * size.y / 3;
-				} else if(size.y > 3 * size.x / 4) {
-					origin.y = (size.y - 3 * size.x / 4) / 2;
-					size.y = 3 * size.x / 4;
-				}
-			} else { // vertical
-				if(size.x > 3 * size.y / 4) {
-					origin.x = (size.x - 3 * size.y / 4) / 2;
-					size.x = 3 * size.y / 4;
-				} else if(size.y > 4 * size.x / 3) {
-					origin.y = (size.y - 4 * size.x / 3) / 2;
-					size.y = 4 * size.x / 3;
-				}
-			}
-		}
-
-		const auto& data = main_window->video->get_data();
-		auto draw_list = ImGui::GetBackgroundDrawList();
-		if(data.scanline_time && data.v_size) {
-			//draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), IM_COL32_BLACK);
-			switch(main_window->video->desc->orientation) {
-			case ROTATE_0:
-				for(const auto& pixel : data.pixels)
-					draw_list->AddRectFilled(ImVec2(origin.x + pixel.start_time * size.x / data.scanline_time, origin.y + pixel.v_pos * size.y / data.v_size), ImVec2(origin.x + pixel.end_time * size.x / data.scanline_time + 1, origin.y + (pixel.v_pos + 1) * size.y / data.v_size), pixel.color);
-				break;
-			case ROTATE_90:
-				for(const auto& pixel : data.pixels)
-					draw_list->AddRectFilled(ImVec2(origin.x + size.x - pixel.v_pos * size.x / data.v_size, origin.y + pixel.start_time * size.y / data.scanline_time), ImVec2(origin.x + size.x - (pixel.v_pos + 1) * size.x / data.v_size, origin.y + pixel.end_time * size.y / data.scanline_time + 1), pixel.color);
-				break;
-			case ROTATE_180:
-				break;
-			case ROTATE_270:
-				break;
-			}
-		}
-*/
 		// FPS, on top of everything
-		if(main_window->circuit) {
-			const bool is_paused = enable_debugger && state != running;
+		if(main_window->circuit && !menu.is_open() && (game_paused || main_window->settings.video.show_fps)) {
+			const bool is_paused = game_paused;
 			const auto text = is_paused ? std::string("Paused") : main_window->fps < 0 ? std::string("FPS: -") : std::format("FPS: {}", main_window->fps);
 			const ImVec2 pos(viewport->Pos.x + style.FramePadding.x, viewport->Pos.y + style.FramePadding.y);
 			const ImVec2 text_size = ImGui::CalcTextSize(text.c_str());
@@ -1434,13 +1156,22 @@ if(headless.enabled()) {
 			fps_draw_list->AddText(pos, IM_COL32_WHITE, text.c_str());
 		}
 
+		if(uses_mouse && !capture_mouse && !enable_debugger && SDL_GetTicks() - active_since < 5000) {
+			const auto text = std::format("Click to play with the mouse, {} releases it", main_window->settings.input.ui.menu.name());
+			const ImVec2 text_size = ImGui::CalcTextSize(text.c_str()), padding = style.WindowPadding;
+			const ImVec2 pos(viewport->GetCenter().x - text_size.x / 2, viewport->Pos.y + viewport->Size.y - text_size.y - 3 * padding.y);
+			auto hint_draw_list = ImGui::GetForegroundDrawList(viewport);
+			hint_draw_list->AddRectFilled(ImVec2(pos.x - padding.x, pos.y - padding.y), ImVec2(pos.x + text_size.x + padding.x, pos.y + text_size.y + padding.y), IM_COL32(0, 0, 0, 200), style.WindowRounding);
+			hint_draw_list->AddText(pos, IM_COL32_WHITE, text.c_str());
+		}
+
 		// Rendering
 		ImGui::Render();
 		glViewport(0, 0, (int)io.DisplaySize.x, (int)io.DisplaySize.y);
-		glClearColor(clear_color.x * clear_color.w, clear_color.y * clear_color.w, clear_color.z * clear_color.w, clear_color.w);
+		glClearColor(0.f, 0.f, 0.f, 1.f);
 		glClear(GL_COLOR_BUFFER_BIT);
 
-		if(main_window->video->get_output()) {
+		if(main_window->circuit && main_window->video->get_output()) {
 			// Emulator
 			glMatrixMode(GL_PROJECTION);
 			glLoadIdentity();
@@ -1466,93 +1197,18 @@ if(headless.enabled()) {
 
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 		display.present(window);
-
-/*
-		ImDrawData draw_data = *ImGui::GetDrawData();
-		const bool is_minimized = (draw_data.DisplaySize.x <= 0.0f || draw_data.DisplaySize.y <= 0.0f);
-
-		SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(gpu_device); // Acquire a GPU command buffer
-
-		SDL_GPUTexture* swapchain_texture;
-		SDL_WaitAndAcquireGPUSwapchainTexture(command_buffer, window, &swapchain_texture, nullptr, nullptr); // Acquire a swapchain texture
-
-		if(swapchain_texture != nullptr && !is_minimized) {
-			// This is mandatory: call ImGui_ImplSDLGPU3_PrepareDrawData() to upload the vertex/index buffer!
-			ImGui_ImplSDLGPU3_PrepareDrawData(&draw_data, command_buffer);
-
-			// Setup and start a render pass
-			SDL_GPUColorTargetInfo target_info = {};
-			target_info.texture = swapchain_texture;
-			target_info.clear_color = SDL_FColor{ clear_color.x, clear_color.y, clear_color.z, clear_color.w };
-			target_info.load_op = SDL_GPU_LOADOP_CLEAR;
-			target_info.store_op = SDL_GPU_STOREOP_STORE;
-			target_info.mip_level = 0;
-			target_info.layer_or_depth_plane = 0;
-			target_info.cycle = false;
-			SDL_GPURenderPass* render_pass = SDL_BeginGPURenderPass(command_buffer, &target_info, 1, nullptr);
-
-			// Render ImGui
-			ImGui_ImplSDLGPU3_RenderDrawData(&draw_data, command_buffer, render_pass);
-
-			SDL_EndGPURenderPass(render_pass);
-		}
-
-		// Submit the command buffer
-		SDL_SubmitGPUCommandBuffer(command_buffer);
-*/
 	}
 
 	delete main_window;
 
 	// Cleanup
 	// [If using SDL_MAIN_USE_CALLBACKS: all code below would likely be your SDL_AppQuit() function]
-//	SDL_WaitForGPUIdle(gpu_device);
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplSDL3_Shutdown();
-//	ImGui_ImplSDLGPU3_Shutdown();
 	ImGui::DestroyContext();
-/*
-	SDL_ReleaseWindowFromGPUDevice(gpu_device, window);
-	SDL_DestroyGPUDevice(gpu_device);
-*/
 	SDL_GL_DestroyContext(gl_context);
 	SDL_DestroyWindow(window);
 	SDL_Quit();
-
-	return 0;
-
-#ifdef DEBUG
-	printf("chip size:%d\n", sizeof(Chip));
-	if(main_window.circuit) printf("chips: %d\n", main_window.circuit->chips.size());
-	uint64_t total_event_count = 0;
-	uint64_t total_loop_count[8] = { 0 };
-	for(int i = 0; main_window.circuit && i < main_window.circuit->chips.size(); i++) {
-		total_event_count += main_window.circuit->chips[i]->total_event_count;
-		printf("%p LUT=%llx, event_count=%lld, act_count=%lld, state=%d act_out:%d cyc_time:%lld act_time:%lld, max_cyc:%lld max_sub:%lld\n",
-			main_window.circuit->chips[i],
-			(uint32_t)main_window.circuit->chips[i]->lut_data,
-			main_window.circuit->chips[i]->total_event_count,
-			main_window.circuit->chips[i]->activation_count,
-			main_window.circuit->chips[i]->state,
-			main_window.circuit->chips[i]->active_outputs,
-			main_window.circuit->chips[i]->cycle_time,
-			main_window.circuit->chips[i]->activation_time,
-			main_window.circuit->chips[i]->max_cycle_length,
-			main_window.circuit->chips[i]->max_subcycle_length);
-		main_window.circuit->chips[i]->print_input_events();
-		main_window.circuit->chips[i]->print_output_events();
-		for(int j = 0; j < 8; j++) {
-			printf("loop_count%d:%lld, ", j, main_window.circuit->chips[i]->loop_count[j]);
-			total_loop_count[j] += main_window.circuit->chips[i]->loop_count[j];
-		}
-		printf("\n");
-	}
-	printf("total event count:%lld\n", total_event_count);
-	for(int j = 0; j < 8; j++) {
-		printf("total_loop_count%d:%lld, ", j, total_loop_count[j]);
-	}
-	printf("\n");
-#endif
 
 	return 0;
 }

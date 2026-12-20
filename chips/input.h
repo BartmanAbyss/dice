@@ -5,6 +5,8 @@
 #include "555mono.h"
 #include <SDL3/SDL_joystick.h>
 
+union SDL_Event;
+
 struct KeyAssignment; // in settings.h
 
 struct Joystick
@@ -119,14 +121,18 @@ class Input
 {
 private:
     std::vector<int> mouse_rel_x, mouse_rel_y;
-    std::vector<SDL_Joystick*> joysticks;
+    std::vector<SDL_Joystick*> joysticks; // null: disconnected, the next new one gets this number
+    void add_joystick(SDL_JoystickID id);
 public:
     bool keyboard_captured = false; // the user is typing into the UI
+    bool mouse_enabled = false;     // movements of the mouse are for the game
     std::vector<unsigned> held_keys; // scancodes of keys held down by a headless run
 
     Input();
     ~Input();
     void poll_input();
+    void handle_event(const SDL_Event& event); // joysticks that are connected or disconnected
+    int findJoystick(SDL_JoystickID id); // -1 if not found
     
     int getRelativeMouseX(unsigned mouse);
     int getRelativeMouseY(unsigned mouse);

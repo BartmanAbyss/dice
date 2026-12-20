@@ -164,16 +164,6 @@ void Audio::audio_init(Circuit* c)
     if(desc) gain = desc->gain;
     sample_period = 1.0 / double(spec.freq);
 
-    if(settings->mute)
-        SDL_PauseAudioStreamDevice(audio_stream);
-}
-
-void Audio::toggle_mute()
-{
-	if(settings->mute)
-		SDL_PauseAudioStreamDevice(audio_stream);
-    else
-		SDL_ResumeAudioStreamDevice(audio_stream);
 }
 
 void Audio::set_speed(double speed)
@@ -229,5 +219,8 @@ void Audio::callback(void* userdata, uint8_t* str, int len)
             stream[i] = last_val;
         }
     }
+
+    // Not by pausing the device: set_speed needs a buffer that is still being emptied
+    if(audio->settings->mute) std::fill_n(stream, length, int16_t(0));
 }
 

@@ -4,7 +4,6 @@
 #include <string>
 
 #include <phoenix.hpp>
-//using namespace nall;
 
 enum SDL_Scancode;
 
@@ -22,9 +21,8 @@ struct KeyAssignment
     KeyAssignment(unsigned t, SDL_Scancode s) :
         type(t), button((unsigned)s), joystick(0) { }
 
-    std::string name();
+    std::string name() const;
 
-    static const char ScancodeName[][16];
     static const KeyAssignment None;
 };
 
@@ -55,11 +53,18 @@ struct Settings : nall::configuration
         enum Multisampling { NONE = 0, TWO_X, FOUR_X, EIGHT_X };
 
         unsigned multisampling;
-        unsigned brightness, contrast;
         bool keep_aspect;
-        bool vsync;
-        bool status_visible;
+        bool show_fps;
     } video;
+
+    // When it is neither maximized nor fullscreen
+    struct Window
+    {
+        int x, y, width, height; // width 0: not known yet
+        bool maximized;
+    } window;
+
+    nall::string last_game; // selected in the list of games
 
     struct Input
     {
@@ -128,7 +133,7 @@ struct Settings : nall::configuration
 
         struct UserInterface
         {
-            KeyAssignment pause, throttle, fullscreen, quit;
+            KeyAssignment pause, throttle, fullscreen, menu;
         } ui;
 
     } input;

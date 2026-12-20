@@ -63,11 +63,11 @@ public:
 
     Video();
     ~Video() { }
-    void video_init(int width, int height, const Settings::Video& settings);
+    void video_init(int width, int height, const Settings::Video& settings, bool keep_picture = false);
+    void reset(); // before a new circuit, its time starts at 0 again
     uint32_t get_output() { return tex[1 - double_buffer]; }
     void activate();
     void deactivate();
-    void show_cursor(bool show) {}
     static CUSTOM_LOGIC( video );
 
     static Video* createDefault(phoenix::VerticalLayout& layout, phoenix::Viewport*& viewport);

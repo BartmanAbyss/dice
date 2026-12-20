@@ -288,12 +288,8 @@
     <ClInclude Include="phoenix\phoenix.hpp" />
     <ClInclude Include="realtime.h" />
     <ClInclude Include="settings.h" />
-    <ClInclude Include="ui\audio_window.h" />
-    <ClInclude Include="ui\dipswitch_window.h" />
-    <ClInclude Include="ui\game_window.h" />
-    <ClInclude Include="ui\input_window.h" />
     <ClInclude Include="ui\logo.h" />
-    <ClInclude Include="ui\video_window.h" />
+    <ClInclude Include="ui\menu.h" />
     <ClInclude Include="video_desc.h" />
   </ItemGroup>
   <ItemGroup>
@@ -437,6 +433,7 @@
     <ClCompile Include="manymouse\windows_wminput.c" />
     <ClCompile Include="phoenix\phoenix.cpp" />
     <ClCompile Include="settings.cpp" />
+    <ClCompile Include="ui\menu.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="ui\dice.rc" />

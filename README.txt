@@ -3,6 +3,10 @@ Forked from https://sourceforge.net/p/dice/code/ci/49de168bd0d8ad5a108e2bc635a1d
 
 It's purpose is to add support for Sega's Monaco GP (monacogp)
 
+Keys (can be changed in the settings): Esc opens the menu, P pauses, F11 switches
+to fullscreen and back, Insert runs as fast as possible. In a window, click into
+the picture to play with the mouse.
+
 Original README.txt below:
 
 ==============================================================================================

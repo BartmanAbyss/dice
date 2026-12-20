@@ -2,6 +2,7 @@
 #define CIRCUITDESC_H
 
 #include <span>
+#include <type_traits>
 #include "chip_desc.h"
 #include "chip_list.h"
 #include "video_desc.h"
@@ -22,11 +23,14 @@ enum CircuitDescType : uint8_t
     PIPELINE_INFO
 };
 
+struct RomDesc;
+
 struct ChipInstance
 {
     const char* name;
     const ChipDesc* chip;
 	uintptr_t custom_data;
+    const RomDesc* rom; // same as custom_data, if it is one
 };
 
 struct ConnectionDesc
@@ -114,7 +118,10 @@ struct CircuitEntry
     CircuitDescType type;
 
     constexpr CircuitEntry(const char* n, const ChipDesc* c) : type(CHIP_INST), u(n, c, 0) { }
-    template<typename T> constexpr CircuitEntry(const char* n, const ChipDesc* c, T* d) : type(CHIP_INST), u(n, c, (uintptr_t)d) { }
+    template<typename T> constexpr CircuitEntry(const char* n, const ChipDesc* c, T* d) : type(CHIP_INST), u(n, c, (uintptr_t)d)
+    {
+        if constexpr(std::is_same_v<std::remove_cv_t<T>, RomDesc>) u.instance.rom = d;
+    }
     constexpr CircuitEntry(const char* n, const ChipDesc* c, uintptr_t d) : type(CHIP_INST), u(n, c, d) { }
 	constexpr CircuitEntry(const char* n1, uint8_t p1, const char* n2, uint8_t p2) : type(CONNECTION), u(n1, p1, n2, p2) { }
 	constexpr CircuitEntry(const char* n1, const char* n2, uint8_t p2) : type(CONNECTION), u(n1, 0, n2, p2) {}

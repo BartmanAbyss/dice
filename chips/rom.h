@@ -1,4 +1,11 @@
+#ifndef ROM_H
+#define ROM_H
+
+#include <cstdint>
 #include <string>
+#include <vector>
+
+struct CircuitDesc;
 
 struct RomDesc
 {
@@ -13,5 +20,10 @@ struct RomDesc
     // Caches last used ROM file for faster LUT initialization
     //
     static uint8_t get_data(const RomDesc* rom, unsigned offset);
+    static void clear_cache(); // the files may have changed
+
+    // What's wrong with the ROMs of a game, empty if they are all there
+    static std::vector<std::string> check(const CircuitDesc* desc);
 };
 
+#endif

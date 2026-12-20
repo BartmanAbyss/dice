@@ -106,22 +106,10 @@
     <ClInclude Include="games\wipeout.h">
       <Filter>games</Filter>
     </ClInclude>
-    <ClInclude Include="ui\audio_window.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="ui\dipswitch_window.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="ui\game_window.h">
-      <Filter>ui</Filter>
-    </ClInclude>
-    <ClInclude Include="ui\input_window.h">
-      <Filter>ui</Filter>
-    </ClInclude>
     <ClInclude Include="ui\logo.h">
       <Filter>ui</Filter>
     </ClInclude>
-    <ClInclude Include="ui\video_window.h">
+    <ClInclude Include="ui\menu.h">
       <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="phoenix\phoenix.hpp">
@@ -442,6 +430,9 @@
     <ClCompile Include="schematic.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="settings.cpp" />
+    <ClCompile Include="ui\menu.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="chips\2533.cpp">
       <Filter>chips</Filter>
     </ClCompile>

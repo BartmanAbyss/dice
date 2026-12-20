@@ -1,3 +1,6 @@
+#ifndef GAME_LIST_H
+#define GAME_LIST_H
+
 #include "circuit_desc.h"
 
 EXTERN_CIRCUIT_LAYOUT( pong );
@@ -37,7 +40,7 @@ struct GameDesc
 
 #define GAME( name, id, manufacturer, year ) { name, circuit_##id(), #id, manufacturer, year }
 
-static GameDesc game_list[] =
+inline GameDesc game_list[] =
 {
     GAME( "Pong",               pong,            "Atari",              1972 ),
     GAME( "Pong Doubles",       pongdoubles,     "Atari",              1973 ),
@@ -64,5 +67,8 @@ static GameDesc game_list[] =
 };
 
 
-static const int game_list_size = sizeof(game_list) / sizeof(GameDesc);
+inline const int game_list_size = sizeof(game_list) / sizeof(GameDesc);
+
+#endif
+
 

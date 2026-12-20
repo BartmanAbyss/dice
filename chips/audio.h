@@ -19,7 +19,6 @@ public:
     Audio();
     ~Audio();
     void audio_init(Circuit* circuit);
-    void toggle_mute();
     // Plays the sound faster or slower, if the emulation is synchronized to the display.
     // This also keeps the delay constant, call it regularly
     void set_speed(double speed);

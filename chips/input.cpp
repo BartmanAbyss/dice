@@ -4,6 +4,7 @@
 
 #include "../manymouse/manymouse.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 
 using namespace phoenix;
 
@@ -836,10 +837,8 @@ Input::Input()
 	int count;
 	auto sdlJoysticks = SDL_GetJoysticks(&count);
 	if(sdlJoysticks) {
-        joysticks.resize(count);
-		for(int i = 0; i < joysticks.size(); i++)
-			joysticks[i] = SDL_OpenJoystick(sdlJoysticks[i]);
-		// TODO: check if joystick failed to open
+		for(int i = 0; i < count; i++)
+			add_joystick(sdlJoysticks[i]);
 		SDL_free(sdlJoysticks);
 	}
 }
@@ -848,6 +847,38 @@ Input::~Input()
 {
     for(int i = 0; i < joysticks.size(); i++)
         if(joysticks[i]) SDL_CloseJoystick(joysticks[i]);
+}
+
+int Input::findJoystick(SDL_JoystickID id)
+{
+    for(int i = 0; i < joysticks.size(); i++)
+        if(joysticks[i] && SDL_GetJoystickID(joysticks[i]) == id) return i;
+    return -1;
+}
+
+void Input::add_joystick(SDL_JoystickID id)
+{
+    if(findJoystick(id) >= 0) return; // SDL also sends events for those that were already there
+
+    SDL_Joystick* joystick = SDL_OpenJoystick(id);
+    if(!joystick) return;
+
+    auto it = std::find(joysticks.begin(), joysticks.end(), nullptr);
+    if(it != joysticks.end()) *it = joystick;
+    else joysticks.push_back(joystick);
+}
+
+void Input::handle_event(const SDL_Event& event)
+{
+    if(event.type == SDL_EVENT_JOYSTICK_ADDED)
+        add_joystick(event.jdevice.which);
+    else if(event.type == SDL_EVENT_JOYSTICK_REMOVED)
+    {
+        const int i = findJoystick(event.jdevice.which);
+        if(i < 0) return;
+        SDL_CloseJoystick(joysticks[i]);
+        joysticks[i] = nullptr;
+    }
 }
 
 void Input::poll_input()
@@ -885,6 +916,13 @@ void Input::poll_input()
             else if (mouse_event.item == 1)
                 mouse->y = (val / maxval);*/
         }
+    }
+
+    // Also while the game is paused, otherwise it would get all movements at once later
+    if(!mouse_enabled)
+    {
+        std::fill(mouse_rel_x.begin(), mouse_rel_x.end(), 0);
+        std::fill(mouse_rel_y.begin(), mouse_rel_y.end(), 0);
     }
 }
 
@@ -932,13 +970,13 @@ bool Input::getKeyboardState(unsigned scancode)
 
 bool Input::getJoystickButton(unsigned joystick, unsigned button)
 {
-    if(joystick >= joysticks.size()) return 0;
+    if(joystick >= joysticks.size() || !joysticks[joystick]) return 0;
     return SDL_GetJoystickButton(joysticks[joystick], button);
 }
 
 int16_t Input::getJoystickAxis(unsigned joystick, unsigned axis)
 {
-    if(joystick >= joysticks.size()) return 0;
+    if(joystick >= joysticks.size() || !joysticks[joystick]) return 0;
     return SDL_GetJoystickAxis(joysticks[joystick], axis);
 }
 
@@ -949,7 +987,7 @@ int Input::getNumJoysticks()
 
 int Input::getNumJoystickAxes(int joystick)
 {
-    return SDL_GetNumJoystickAxes(joysticks[joystick]);
+    return joysticks[joystick] ? SDL_GetNumJoystickAxes(joysticks[joystick]) : 0;
 }
 
 bool Input::getKeyPressed(const KeyAssignment& key_assignment)

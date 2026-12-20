@@ -20,10 +20,10 @@ $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere
 ```
 
 - Output goes to `build\dice.x64_{Debug,Release}\`. The many warnings from `phoenix/nall` are expected.
-- The first argument is a game's `command_line` name from `game_list.h`. `-debug` enables the debugger, which **starts paused** (press Run or Step). F9 hides and shows its windows. The game-selection and settings dialogs have not been ported to ImGui, so always pass a game name.
+- The first argument is a game's `command_line` name from `game_list.h`. `-debug` enables the debugger, which **starts paused** (press Run or Step). The pause menu can also restart the game with or without it. F9 hides and shows its windows. Without a game name, the list of games opens. With one, it starts in fullscreen unless there is `-window`.
 - The Win32/x86 configurations are not set up, and the `Makefile` is the stale upstream one (C++11, SDL 1, no monacogp). Don't use either.
 - There are no tests or linter. Verify a change by building, running a game headless (see below), and checking the log for `WARNING:`/`ERROR:` lines. `log_print` (`log.h`, `std::format` syntax) writes to the debugger's Console window and to `OutputDebugString`, not stdout.
-- ROMs are zips in `roms/`, looked up next to the exe and then in `../../roms/`. ROMs match by CRC first, then by name. A missing ROM **silently** reads as `0xff`, because the error popups are commented out.
+- ROMs are zips in `roms/`, looked up next to the exe and then in `../../roms/`. ROMs match by CRC first, then by name. A missing ROM reads as `0xff`. `RomDesc::check` finds them before a game starts, the menu shows them and the log has an `ERROR:`.
 - New source files must be added to `dice.vcxproj` and `dice.vcxproj.filters` by hand.
 
 ### Headless runs (`headless.cpp`)
@@ -125,7 +125,7 @@ To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chi
 
 ### App and debugger (`main.cpp`)
 
-- `main.cpp` holds the SDL3/OpenGL setup, main loop and the ImGui windows: Debugger (traces), Schematic (its contents are in `schematic.cpp`) and Console. Large commented-out blocks are old phoenix UI kept as porting reference, as are `ui/*_window.h` and `main_old.cpp` (not compiled). phoenix/nall is still used for utilities such as config and unzip. Don't call phoenix' `Application::processEvents`, it swallows arrow keys (`IsDialogMessage`), and they only work again with the first key repeat.
+- `main.cpp` holds the SDL3/OpenGL setup, main loop and the ImGui windows: Debugger (traces), Schematic (its contents are in `schematic.cpp`) and Console. The old phoenix UI is only in the git history (`main_old.cpp` and `ui/*_window.h` in 4e87213). phoenix/nall is still used for utilities such as config and unzip. Don't call phoenix' `Application::processEvents`, it swallows arrow keys (`IsDialogMessage`), and they only work again with the first key repeat.
 - `Video` renders to an FBO texture, which the main loop draws as the background behind the ImGui windows.
 - `LED_DISPLAY` (`chips/led_display.cpp`) is a matrix of 7-segment digits, like the score panel of `monacogp`. It measures how long each segment is lit, and `Video` draws it for each frame in the free space beside the picture, so it is also in headless screenshots. The game's `LedDisplay` describes the layout, also of the `gauges` and `lamps`.
 - For `VIDEO_MONITOR_TYPE(RGB)`, `Video` doesn't draw each color change with OpenGL. It adds up the brightness of each output pixel in software (`RgbBeam`) and uploads the finished frame.
@@ -134,4 +134,8 @@ To add a chip: create `chips/X.cpp` with its `CHIP_DESC`, and declare it in `chi
 - The Schematic window (`SchematicView`) shows one chip with the chips it is connected to and the wires between their pins. Clicking a neighbor moves it to the center. There is one `Node` per chip, which eases to the place that `layout` gives it, so any animation can be interrupted, and the chip we came from stays on its side. Wires are routed relative to the two chips. Connections that don't fit are only in the pin labels (`+N`). It copies what it needs in `set_circuit`, which `start_game` calls after each rebuild. Chips without a pinout are drawn as a box with inputs left and outputs right.
 - Pinouts exist only for chips that define a `CHIP_DEBUG` block and end with `CHIP_DESC_END_DEBUG`. All real ICs have one, the pseudo chips (inputs, clocks, capacitors, ...) don't. Templates are in a comment in `chip_desc.h`. Parts with the same pinout in one file share the block; use `CHIP_DEBUG_NAMED` for a second pinout (see `9602.cpp`).
 - `VCD_LOG` chips are the older alternative for tracing: they write `.vcd` files for GTKWave (`gtkwave.cmd`).
-- Settings are stored in `settings.cfg` in a `dice` folder under the user's config directory, with per-game DIP switch and potentiometer settings beside it (`<game>settings.cfg`, e.g. `plays` and `playtime` of `monacogp`). As the dialog is not ported, edit the file by hand.
+- Settings are stored in `settings.cfg` in a `dice` folder under the user's config directory, with per-game DIP switch and potentiometer settings beside it (`<game>settings.cfg`, e.g. `plays` and `playtime` of `monacogp`). The menu edits both, the position of the debugger windows is in `imgui.ini` there.
+- `Menu` (`ui/menu.cpp`) is everything outside of the debugger: list of games, pause menu (Esc), ROM errors and settings. The game is paused while it is open. Its actions that replace the circuit are done at the start of the next frame (`pending` in `main.cpp`). The controls of a game come from its `INPUT_DESC`, new kinds of input chips must be added to `find_control`.
+- `start_game` is for all new circuits, also after another game. `Video::reset` is needed there, because the time starts at 0 again.
+- The mouse only belongs to the game in fullscreen or after a click into the picture. Don't use the relative mouse mode of SDL for that, it takes the raw input away from ManyMouse.
+- In fullscreen, the window is one pixel higher than the screen. Otherwise the driver bypasses the compositor, and the frame pacing depends on it. Screenshots of the screen are then frozen, too, that's how to notice it.
