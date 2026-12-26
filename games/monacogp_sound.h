@@ -1,10 +1,10 @@
 #pragma once
 
-// 96598-P: analog part of the sound board (sheets D-1 to D-7, "monaco gp.pdf" pages 15-21). See chips/analog.h for the format.
+// 96598-P: analog part of the sound board (sheets D-1 to D-7, "monaco gp.pdf" pages 21-27). See chips/analog.h for the format.
 //
 // The pin tables and notes on each circuit of https://github.com/pippazzu/MonacoGP_MiSTer (GPL v3) were a great help.
 // These values are not from the schematic, but the result of their comparisons with recordings and photos of real boards:
-// R10, R190, the upper limit of IC14 and IC28, C106 and the positions of VR1-VR7.
+// R10, R190, the upper limit of IC14 and IC28, C106 and the positions of VR1-VR7. The delay of IC40a is from recordings, too.
 
 // Logic signals, pins of ANALOG_BOARD
 enum MonacoSoundPins
@@ -339,7 +339,9 @@ A IC40d i40p12 i40p13 siren 0.02 10.5
 C C49 siren i40p13 0.033u
 R R272 v6 i40p3 51k
 R R273 i40p3 o40_1 100k
-X IC40a i40p3 siren o40_1 0.02 10.5
+* The pitch depends on how long TR16 stays on after the ramp has reached its top. 26 us is fitted to recordings of two machines
+* (488/544 and 495/528 Hz, ours is 496/532). Calculated from the slew rate it would be 18 us, that's 568/603 Hz
+X IC40a i40p3 siren o40_1 0.02 10.5 0 26u
 
 C C51 siren mc41i 2.2u
 M IC41 mc41i con41 mc41o

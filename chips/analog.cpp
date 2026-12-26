@@ -207,11 +207,13 @@ struct Element
 	int pin = 0;
 	double start = 0;           // voltage of a capacitor, or state of a comparator
 	double speed = 1;           // no two op-amps are the same, otherwise a latch could oscillate
+	double fall_delay = 0;      // seconds until a comparator goes low, 0: calculated
 
 	bool is_opamp() const { return type == 'A' || type == 'X'; }
 	int output() const { return is_opamp() || type == 'M' || type == 'T' ? nodes[2] : -1; } // it alone determines its voltage
 	int get_delay(int new_state) const // ticks until a comparator reacts
 	{
+		if(!new_state && fall_delay > 0) return std::max(1, int(fall_delay / TICK));
 		const double slew = value > 1 ? TL081_SLEW : LM324_SLEW; // the TL081 doesn't get to 0 V
 		return std::max(1, int(std::max(0.5, new_state ? REACTION_VOLTAGE - value + SATURATION : high + SATURATION - REACTION_VOLTAGE) / slew / TICK * speed));
 	}
@@ -385,13 +387,14 @@ void AnalogBoard::Impl::add_line(const std::vector<std::string>& words, const st
 	Element e{ .type = type };
 	if(auto it = std::find_if(std::begin(COUNTS), std::end(COUNTS), [&](const Count& c) { return c.type == type; }); it != std::end(COUNTS))
 	{
-		const bool has_start = (type == 'C' || type == 'X') && words.size() == 3 + it->nodes + it->values;
-		if(words.size() != 2 + it->nodes + it->values + has_start) { log_print("ERROR: analog: wrong number of values for {}", words.size() > 1 ? words[1] : "?"); return; }
+		const size_t first_optional = 2 + it->nodes + it->values, num_optional = type == 'X' ? 2 : type == 'C' ? 1 : 0;
+		if(words.size() < first_optional || words.size() > first_optional + num_optional) { log_print("ERROR: analog: wrong number of values for {}", words.size() > 1 ? words[1] : "?"); return; }
 		e.name = prefix + words[1];
 		for(int i = 0; i < it->nodes; i++) e.nodes.push_back(get_node(node(words[2 + i])));
 		if(it->values > 0) e.value = value(words[2 + it->nodes]);
 		if(it->values > 1) e.high = value(words[3 + it->nodes]);
-		if(has_start) e.start = value(words.back());
+		if(words.size() > first_optional) e.start = value(words[first_optional]);
+		if(words.size() > first_optional + 1) e.fall_delay = value(words[first_optional + 1]);
 		e.speed = 1 + 0.02 * (elements.size() % 5);
 	}
 	else if(type == 'I' || type == 'O' || type == 'N' || type == 'H' || type == 'Y')

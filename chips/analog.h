@@ -15,7 +15,9 @@ class Chip;
 		D name anode cathode        silicon diode
 		Q name c b e                NPN transistor used as a switch
 		A name + - out low high     op-amp that works linearly, with the limits of its output
-		X name + - out low high [1] op-amp used as a comparator or latch. 1: starts with a high output
+		X name + - out low high [start [delay]]
+		                            op-amp used as a comparator or latch. start: 1 if its output is high at the start.
+		                            delay: seconds until it goes low, otherwise calculated from its slew rate
 		K name + - out              comparator with open collector (LM339)
 		S name a b control          analog switch (4016), on if the control is above 6 V
 		G name a b control          transistor used as a variable resistor, see VariableResistor
